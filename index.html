@@ -8729,24 +8729,24 @@
 						"",
 						`${indent(1)}8. Daily Huddle:`,
 
-						// First Hour keeps the dynamically calculated time.
-						`${indent(1)}• First Hour of Shift (${huddleTimes.firstHour})`,
-						`${indent(2)}◦ We started the shift by reviewing all pending tickets from the previous shift and ensuring that each case was properly checked for available updates. We successfully contacted the affected merchants, provided updates regarding their previously reported concerns, and proceeded with closing the tickets that had already been resolved. Aside from handling pending cases, the team also received incoming merchant calls, which were attended to by the assigned support agents to ensure that their concerns were properly addressed.`,
+`${indent(1)}• First Hour of Shift (8:00 AM – 9:00 AM EST)`,
+`${indent(2)}◦ Reviewed previous shift's pending tickets, contacted merchants with updates, closed resolved cases, and handled incoming merchant calls.`,
 
-						// Middle of Shift has no time.
-						`${indent(1)}• Middle of Shift`,
-						`${indent(2)}◦ The team continued accepting and handling incoming merchant calls throughout the shift. As the Team Leader, I also monitored all open and pending tickets to ensure that each case was properly tracked and followed up on. We continued waiting for updates from the India Team regarding tickets that required further investigation or backend assistance, while ensuring that all pending concerns remained monitored for the necessary next steps.`,
+`${indent(1)}• Middle of Shift`,
+`${indent(2)}◦ Continued assisting incoming merchant calls, monitored open and pending tickets, and followed up with the India Team regarding cases requiring further investigation or backend assistance.`,
 
-						// Last Hour keeps the dynamically calculated time.
-						`${indent(1)}• Last Hour of Shift (${huddleTimes.lastHour})`,
-						`${indent(2)}◦ Before ending the shift, the team reviewed and finalized their tickets to ensure that all resolved cases were properly updated and closed. We also identified pending concerns that required further follow-up and endorsed them to the next shift for continued troubleshooting and action.`,
+`${indent(1)}• Last Hour of Shift (4:00 PM – 5:00 PM EST)`,
+`${indent(2)}◦ Reviewed and finalized tickets, updated and closed resolved cases, and identified pending concerns for endorsement to the next shift.`,
 
-						"",
-						`${indent(1)}The following tickets were endorsed:`,
+"",
+`${indent(1)}The following tickets were endorsed:`,
 
-						// Dynamically list the actual pending tickets.
-						...(pendingCount > 0 ? pendingEntries.map((e) => `${indent(2)}- ${e.store || "Unknown Store"} - ${e.issue || "No issue details"}`) : [`${indent(2)}- No tickets were endorsed.`]),
-					].join("\n");
+...(pendingCount > 0
+  ? pendingEntries.map(
+      (e) => `${indent(2)}- ${e.remarks || ""} -`
+    )
+  : [`${indent(2)}- No tickets were endorsed.`]),
+].join("\n");
 
 					return [dateLine, shiftLine, "", "Good day everyone,", "", "Please find below the shift report for today,", "", `${indent(1)}1. Pending Tickets: ${pendingCount}`, pendingList, "", `${indent(1)}2. Total Calls: ${totalCalls}`, "", "", `${indent(1)}3. Total Other Tasks: ${otherCount}`, otherList, "", `${indent(1)}4. Scheduled Training/Demo (Merchant)`, trainingLine, demoLine, "", staticSections].join("\n");
 				}
@@ -8944,103 +8944,101 @@
 	   ========================================================= */
 
 					const dailyHuddleHtml = `
+<ul
+	style="
+		margin:4px 0 0 25px;
+		padding-left:20px;
+		list-style-type:disc;
+	"
+>
+
+	<!-- FIRST HOUR -->
+	<li style="margin:0;">
+		First Hour of Shift
+		(${escapeHtml(huddleTimes.firstHour)})
+
 		<ul
 			style="
-				margin:4px 0 0 25px;
+				margin:0;
 				padding-left:20px;
-				list-style-type:disc;
+				list-style-type:circle;
 			"
 		>
-
-			<!-- FIRST HOUR -->
 			<li style="margin:0;">
-				First Hour of Shift
-				(${escapeHtml(huddleTimes.firstHour)})
-
-				<ul
-					style="
-						margin:0;
-						padding-left:20px;
-						list-style-type:circle;
-					"
-				>
-					<li style="margin:0;">
-						We started the shift by reviewing all pending tickets from the previous shift and ensuring that each case was properly checked for available updates. We successfully contacted the affected merchants, provided updates regarding their previously reported concerns, and proceeded with closing the tickets that had already been resolved. Aside from handling pending cases, the team also received incoming merchant calls, which were attended to by the assigned support agents to ensure that their concerns were properly addressed.
-					</li>
-				</ul>
+				Reviewed previous shift's pending tickets, contacted merchants with updates, closed resolved cases, and handled incoming merchant calls.
 			</li>
-
-			<!-- MIDDLE OF SHIFT -->
-			<li style="margin:0;">
-				Middle of Shift
-
-				<ul
-					style="
-						margin:0;
-						padding-left:20px;
-						list-style-type:circle;
-					"
-				>
-					<li style="margin:0;">
-						The team continued accepting and handling incoming merchant calls throughout the shift. As the Team Leader, I also monitored all open and pending tickets to ensure that each case was properly tracked and followed up on. We continued waiting for updates from the India Team regarding tickets that required further investigation or backend assistance, while ensuring that all pending concerns remained monitored for the necessary next steps.
-					</li>
-				</ul>
-			</li>
-
-			<!-- LAST HOUR -->
-			<li style="margin:0;">
-				Last Hour of Shift
-				(${escapeHtml(huddleTimes.lastHour)})
-
-				<ul
-					style="
-						margin:0;
-						padding-left:20px;
-						list-style-type:circle;
-					"
-				>
-					<li style="margin:0;">
-						Before ending the shift, the team reviewed and finalized their tickets to ensure that all resolved cases were properly updated and closed. We also identified pending concerns that required further follow-up and endorsed them to the next shift for continued troubleshooting and action.
-					</li>
-				</ul>
-			</li>
-
 		</ul>
+	</li>
 
-		<!-- ENDORSED TICKETS -->
-		<div
+	<!-- MIDDLE OF SHIFT -->
+	<li style="margin:0;">
+		Middle of Shift
+
+		<ul
 			style="
-				margin-top:8px;
-				margin-left:25px;
+				margin:0;
+				padding-left:20px;
+				list-style-type:circle;
 			"
 		>
-			The following tickets were endorsed:
-		</div>
+			<li style="margin:0;">
+				Continued assisting incoming merchant calls, monitored open and pending tickets, and followed up with the India Team regarding cases requiring further investigation or backend assistance.
+			</li>
+		</ul>
+	</li>
 
-		<div style="margin-left:50px;">
+	<!-- LAST HOUR -->
+	<li style="margin:0;">
+		Last Hour of Shift
+		(${escapeHtml(huddleTimes.lastHour)})
 
-			${
-				pendingCount > 0
-					? pendingEntries
-							.map(
-								(e) => `
-									<div style="margin-top:3px;">
-										• <b>${escapeHtml(e.store || "Unknown Store")}</b>
-										-
-										<i>${escapeHtml(e.issue || "No issue details")}</i>
-									</div>
-								`,
-							)
-							.join("")
-					: `
-						<div style="margin-top:3px;">
-							• No tickets were endorsed.
-						</div>
-					`
-			}
+		<ul
+			style="
+				margin:0;
+				padding-left:20px;
+				list-style-type:circle;
+			"
+		>
+			<li style="margin:0;">
+				Reviewed and finalized tickets, updated and closed resolved cases, and identified pending concerns for endorsement to the next shift.
+			</li>
+		</ul>
+	</li>
 
-		</div>
-	`;
+</ul>
+
+<!-- ENDORSED TICKETS -->
+<div
+	style="
+		margin-top:8px;
+		margin-left:25px;
+	"
+>
+	The following tickets were endorsed:
+</div>
+
+<div style="margin-left:50px;">
+
+	${
+		pendingCount > 0
+			? pendingEntries
+					.map(
+						(e) => `
+							<div style="margin-top:3px;">
+								• ${escapeHtml(e.remarks || "")} -
+							</div>
+						`,
+					)
+					.join("")
+			: `
+				<div style="margin-top:3px;">
+					• No tickets were endorsed.
+				</div>
+			`
+	}
+
+</div>
+`;
 
 					/* =========================================================
 	   STATIC SECTIONS
