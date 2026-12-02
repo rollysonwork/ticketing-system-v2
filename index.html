@@ -3305,6 +3305,46 @@
 				color: #fff;
 			}
 
+			.schedule-user-search {
+	display: flex;
+	align-items: center;
+	position: relative;
+	width: 220px;
+	flex-shrink: 0;
+}
+
+.schedule-user-search i {
+	position: absolute;
+	left: 12px;
+	color: var(--text-muted);
+	font-size: 0.85rem;
+	pointer-events: none;
+}
+
+.schedule-user-search input {
+	width: 100%;
+	height: 34px;
+	padding: 6px 12px 6px 34px;
+	border: 1px solid var(--border-color);
+	border-radius: 30px;
+	background: var(--bg-secondary);
+	color: var(--text-primary);
+	font-size: 0.72rem;
+	font-weight: 500;
+	font-family: inherit;
+	outline: none;
+	transition: var(--transition);
+}
+
+.schedule-user-search input::placeholder {
+	color: var(--text-muted);
+}
+
+.schedule-user-search input:focus {
+	border-color: var(--accent-color);
+	box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
 			.schedule-legend {
 				display: flex;
 				gap: 14px;
@@ -4285,8 +4325,20 @@
 									<i class="bi bi-chevron-right"></i>
 								</button>
 								<button class="schedule-today-btn" id="scheduleTodayBtn">Today</button>
-							</div>
-							<div class="schedule-legend">
+
+<div class="schedule-user-search">
+	<i class="bi bi-search"></i>
+	<input
+		type="text"
+		id="scheduleUserSearch"
+		placeholder="Search user..."
+		autocomplete="off"
+	/>
+</div>
+
+</div>
+
+<div class="schedule-legend">
 								<button type="button" class="schedule-legend-item" data-shift="9PM" title="Click to show / hide 9PM – 6AM"><span class="legend-dot" style="background: #3b82f6"></span>9PM – 6AM</button>
 								<button type="button" class="schedule-legend-item" data-shift="5AM" title="Click to show / hide 5AM – 2PM"><span class="legend-dot" style="background: #10b981"></span>5AM – 2PM</button>
 								<button type="button" class="schedule-legend-item" data-shift="2PM" title="Click to show / hide 2PM – 11PM"><span class="legend-dot" style="background: #f59e0b"></span>2PM – 11PM</button>
@@ -12687,6 +12739,7 @@
 				}
 
 				const SCHEDULE_SHIFT_ORDER = { "9PM": 0, "5AM": 1, "2PM": 2 };
+let scheduleUserSearch = "";
 
 				/* Accepts either "Jan" or "Copy of Jan" (and full names as a bonus) */
 				const SCHEDULE_MONTH_FULL_NAMES = {
@@ -12960,29 +13013,60 @@
 						 * the existing shift-filter behavior.
 						 */
 						const people = (byDate[dateStr] || []).filter((p) => {
-							const isMine = myName && p.name === myName;
+	const isMine = myName && p.name === myName;
 
-							/*
-							 * No shift filter selected:
-							 * show ONLY the logged-in user's schedule.
-							 */
-							if (!anyShiftSelected) {
-								return isMine;
-							}
+	/*
+	 * USER SEARCH ACTIVE:
+	 * When searching for a user, remove the logged-in-user
+	 * pinning and show ONLY the searched user's schedule.
+	 */
+	if (scheduleUserSearch) {
+		const userName = String(p.name || "").trim().toUpperCase();
 
-							/*
-							 * Shift filter is active:
-							 * only show valid shift entries.
-							 */
-							const k = getShiftKey(p.shift);
+		if (!userName.includes(scheduleUserSearch)) {
+			return false;
+		}
 
-							if (k === null) {
-								return false;
-							}
+		/*
+		 * If a shift filter is selected, still respect it.
+		 */
+		if (anyShiftSelected) {
+			const k = getShiftKey(p.shift);
 
-							return scheduleVisibleShifts[k] !== false;
-						});
+			if (k === null) {
+				return false;
+			}
 
+			return scheduleVisibleShifts[k] !== false;
+		}
+
+		/*
+		 * Search is active but no shift filter is selected.
+		 * Show all shifts belonging to the searched user.
+		 */
+		return true;
+	}
+
+	/*
+	 * NO USER SEARCH:
+	 * Keep the existing behavior where the logged-in
+	 * user's schedule is pinned/shown by default.
+	 */
+	if (!anyShiftSelected) {
+		return isMine;
+	}
+
+	/*
+	 * Shift filter is active with no user search.
+	 */
+	const k = getShiftKey(p.shift);
+
+	if (k === null) {
+		return false;
+	}
+
+	return scheduleVisibleShifts[k] !== false;
+});
 						/*
 						 * Sort schedules by:
 						 *
@@ -13436,6 +13520,18 @@
 					document.getElementById("schedulePrevBtn")?.addEventListener("click", schedulePrevMonth);
 					document.getElementById("scheduleNextBtn")?.addEventListener("click", scheduleNextMonth);
 					document.getElementById("scheduleTodayBtn")?.addEventListener("click", scheduleGoToday);
+
+					document.getElementById("scheduleUserSearch")?.addEventListener("input", function () {
+	scheduleUserSearch = this.value.trim().toUpperCase();
+
+	/*
+	 * When search is cleared:
+	 * scheduleUserSearch becomes empty, so
+	 * renderScheduleCalendar() automatically returns
+	 * to the logged-in-user pinning behavior.
+	 */
+	renderScheduleCalendar();
+});
 
 					// Schedule legend toggle (show / hide each shift)
 					document.querySelectorAll(".schedule-legend-item[data-shift]").forEach((el) => {
