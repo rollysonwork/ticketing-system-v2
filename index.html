@@ -3306,44 +3306,44 @@
 			}
 
 			.schedule-user-search {
-	display: flex;
-	align-items: center;
-	position: relative;
-	width: 220px;
-	flex-shrink: 0;
-}
+				display: flex;
+				align-items: center;
+				position: relative;
+				width: 220px;
+				flex-shrink: 0;
+			}
 
-.schedule-user-search i {
-	position: absolute;
-	left: 12px;
-	color: var(--text-muted);
-	font-size: 0.85rem;
-	pointer-events: none;
-}
+			.schedule-user-search i {
+				position: absolute;
+				left: 12px;
+				color: var(--text-muted);
+				font-size: 0.85rem;
+				pointer-events: none;
+			}
 
-.schedule-user-search input {
-	width: 100%;
-	height: 34px;
-	padding: 6px 12px 6px 34px;
-	border: 1px solid var(--border-color);
-	border-radius: 30px;
-	background: var(--bg-secondary);
-	color: var(--text-primary);
-	font-size: 0.72rem;
-	font-weight: 500;
-	font-family: inherit;
-	outline: none;
-	transition: var(--transition);
-}
+			.schedule-user-search input {
+				width: 100%;
+				height: 34px;
+				padding: 6px 12px 6px 34px;
+				border: 1px solid var(--border-color);
+				border-radius: 30px;
+				background: var(--bg-secondary);
+				color: var(--text-primary);
+				font-size: 0.72rem;
+				font-weight: 500;
+				font-family: inherit;
+				outline: none;
+				transition: var(--transition);
+			}
 
-.schedule-user-search input::placeholder {
-	color: var(--text-muted);
-}
+			.schedule-user-search input::placeholder {
+				color: var(--text-muted);
+			}
 
-.schedule-user-search input:focus {
-	border-color: var(--accent-color);
-	box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
-}
+			.schedule-user-search input:focus {
+				border-color: var(--accent-color);
+				box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+			}
 
 			.schedule-legend {
 				display: flex;
@@ -4326,19 +4326,13 @@
 								</button>
 								<button class="schedule-today-btn" id="scheduleTodayBtn">Today</button>
 
-<div class="schedule-user-search">
-	<i class="bi bi-search"></i>
-	<input
-		type="text"
-		id="scheduleUserSearch"
-		placeholder="Search user..."
-		autocomplete="off"
-	/>
-</div>
+								<div class="schedule-user-search">
+									<i class="bi bi-search"></i>
+									<input type="text" id="scheduleUserSearch" placeholder="Search user..." autocomplete="off" />
+								</div>
+							</div>
 
-</div>
-
-<div class="schedule-legend">
+							<div class="schedule-legend">
 								<button type="button" class="schedule-legend-item" data-shift="9PM" title="Click to show / hide 9PM – 6AM"><span class="legend-dot" style="background: #3b82f6"></span>9PM – 6AM</button>
 								<button type="button" class="schedule-legend-item" data-shift="5AM" title="Click to show / hide 5AM – 2PM"><span class="legend-dot" style="background: #10b981"></span>5AM – 2PM</button>
 								<button type="button" class="schedule-legend-item" data-shift="2PM" title="Click to show / hide 2PM – 11PM"><span class="legend-dot" style="background: #f59e0b"></span>2PM – 11PM</button>
@@ -8781,24 +8775,20 @@
 						"",
 						`${indent(1)}8. Daily Huddle:`,
 
-`${indent(1)}• First Hour of Shift (8:00 AM – 9:00 AM EST)`,
-`${indent(2)}◦ Reviewed previous shift's pending tickets, contacted merchants with updates, closed resolved cases, and handled incoming merchant calls.`,
+						`${indent(1)}• First Hour of Shift (8:00 AM – 9:00 AM EST)`,
+						`${indent(2)}◦ Reviewed previous shift's pending tickets, contacted merchants with updates, closed resolved cases, and handled incoming merchant calls.`,
 
-`${indent(1)}• Middle of Shift`,
-`${indent(2)}◦ Continued assisting incoming merchant calls, monitored open and pending tickets, and followed up with the India Team regarding cases requiring further investigation or backend assistance.`,
+						`${indent(1)}• Middle of Shift`,
+						`${indent(2)}◦ Continued assisting incoming merchant calls, monitored open and pending tickets, and followed up with the India Team regarding cases requiring further investigation or backend assistance.`,
 
-`${indent(1)}• Last Hour of Shift (4:00 PM – 5:00 PM EST)`,
-`${indent(2)}◦ Reviewed and finalized tickets, updated and closed resolved cases, and identified pending concerns for endorsement to the next shift.`,
+						`${indent(1)}• Last Hour of Shift (4:00 PM – 5:00 PM EST)`,
+						`${indent(2)}◦ Reviewed and finalized tickets, updated and closed resolved cases, and identified pending concerns for endorsement to the next shift.`,
 
-"",
-`${indent(1)}The following tickets were endorsed:`,
+						"",
+						`${indent(1)}The following tickets were endorsed:`,
 
-...(pendingCount > 0
-  ? pendingEntries.map(
-      (e) => `${indent(2)}- ${e.remarks || ""} -`
-    )
-  : [`${indent(2)}- No tickets were endorsed.`]),
-].join("\n");
+						...(pendingCount > 0 ? pendingEntries.map((e) => `${indent(2)}- ${e.remarks || ""} -`) : [`${indent(2)}- No tickets were endorsed.`]),
+					].join("\n");
 
 					return [dateLine, shiftLine, "", "Good day everyone,", "", "Please find below the shift report for today,", "", `${indent(1)}1. Pending Tickets: ${pendingCount}`, pendingList, "", `${indent(1)}2. Total Calls: ${totalCalls}`, "", "", `${indent(1)}3. Total Other Tasks: ${otherCount}`, otherList, "", `${indent(1)}4. Scheduled Training/Demo (Merchant)`, trainingLine, demoLine, "", staticSections].join("\n");
 				}
@@ -12739,7 +12729,7 @@
 				}
 
 				const SCHEDULE_SHIFT_ORDER = { "9PM": 0, "5AM": 1, "2PM": 2 };
-let scheduleUserSearch = "";
+				let scheduleUserSearch = "";
 
 				/* Accepts either "Jan" or "Copy of Jan" (and full names as a bonus) */
 				const SCHEDULE_MONTH_FULL_NAMES = {
@@ -13013,60 +13003,62 @@ let scheduleUserSearch = "";
 						 * the existing shift-filter behavior.
 						 */
 						const people = (byDate[dateStr] || []).filter((p) => {
-	const isMine = myName && p.name === myName;
+							const isMine = myName && p.name === myName;
 
-	/*
-	 * USER SEARCH ACTIVE:
-	 * When searching for a user, remove the logged-in-user
-	 * pinning and show ONLY the searched user's schedule.
-	 */
-	if (scheduleUserSearch) {
-		const userName = String(p.name || "").trim().toUpperCase();
+							/*
+							 * USER SEARCH ACTIVE:
+							 * When searching for a user, remove the logged-in-user
+							 * pinning and show ONLY the searched user's schedule.
+							 */
+							if (scheduleUserSearch) {
+								const userName = String(p.name || "")
+									.trim()
+									.toUpperCase();
 
-		if (!userName.includes(scheduleUserSearch)) {
-			return false;
-		}
+								if (!userName.includes(scheduleUserSearch)) {
+									return false;
+								}
 
-		/*
-		 * If a shift filter is selected, still respect it.
-		 */
-		if (anyShiftSelected) {
-			const k = getShiftKey(p.shift);
+								/*
+								 * If a shift filter is selected, still respect it.
+								 */
+								if (anyShiftSelected) {
+									const k = getShiftKey(p.shift);
 
-			if (k === null) {
-				return false;
-			}
+									if (k === null) {
+										return false;
+									}
 
-			return scheduleVisibleShifts[k] !== false;
-		}
+									return scheduleVisibleShifts[k] !== false;
+								}
 
-		/*
-		 * Search is active but no shift filter is selected.
-		 * Show all shifts belonging to the searched user.
-		 */
-		return true;
-	}
+								/*
+								 * Search is active but no shift filter is selected.
+								 * Show all shifts belonging to the searched user.
+								 */
+								return true;
+							}
 
-	/*
-	 * NO USER SEARCH:
-	 * Keep the existing behavior where the logged-in
-	 * user's schedule is pinned/shown by default.
-	 */
-	if (!anyShiftSelected) {
-		return isMine;
-	}
+							/*
+							 * NO USER SEARCH:
+							 * Keep the existing behavior where the logged-in
+							 * user's schedule is pinned/shown by default.
+							 */
+							if (!anyShiftSelected) {
+								return isMine;
+							}
 
-	/*
-	 * Shift filter is active with no user search.
-	 */
-	const k = getShiftKey(p.shift);
+							/*
+							 * Shift filter is active with no user search.
+							 */
+							const k = getShiftKey(p.shift);
 
-	if (k === null) {
-		return false;
-	}
+							if (k === null) {
+								return false;
+							}
 
-	return scheduleVisibleShifts[k] !== false;
-});
+							return scheduleVisibleShifts[k] !== false;
+						});
 						/*
 						 * Sort schedules by:
 						 *
@@ -13522,16 +13514,16 @@ let scheduleUserSearch = "";
 					document.getElementById("scheduleTodayBtn")?.addEventListener("click", scheduleGoToday);
 
 					document.getElementById("scheduleUserSearch")?.addEventListener("input", function () {
-	scheduleUserSearch = this.value.trim().toUpperCase();
+						scheduleUserSearch = this.value.trim().toUpperCase();
 
-	/*
-	 * When search is cleared:
-	 * scheduleUserSearch becomes empty, so
-	 * renderScheduleCalendar() automatically returns
-	 * to the logged-in-user pinning behavior.
-	 */
-	renderScheduleCalendar();
-});
+						/*
+						 * When search is cleared:
+						 * scheduleUserSearch becomes empty, so
+						 * renderScheduleCalendar() automatically returns
+						 * to the logged-in-user pinning behavior.
+						 */
+						renderScheduleCalendar();
+					});
 
 					// Schedule legend toggle (show / hide each shift)
 					document.querySelectorAll(".schedule-legend-item[data-shift]").forEach((el) => {
