@@ -12803,7 +12803,9 @@
 					if (scheduleParsed) return scheduleParsed;
 
 					const map = {};
-					const filteredOutNames = new Set();
+					// Note: we intentionally keep ALL names from the schedule sheets here.
+					// The RetailzPOS-only restriction is applied later in renderScheduleCalendar()
+					// so that the Search bar can still find people from other departments.
 
 					Object.keys(scheduleDataByMonth).forEach((monthName) => {
 						const rows = scheduleDataByMonth[monthName] || [];
@@ -12827,11 +12829,6 @@
 								const name = normalizeSupportName(row[nameCol]);
 								if (!name) continue;
 
-								if (!isScheduleNameAllowed(name)) {
-									filteredOutNames.add(name);
-									continue;
-								}
-
 								for (let d = 0; d < SCHEDULE_DAYS_PER_BLOCK; d++) {
 									const dateKey = dateKeys[d];
 									if (!dateKey) continue;
@@ -12851,10 +12848,6 @@
 							}
 						});
 					});
-
-					if (filteredOutNames.size > 0) {
-						console.info("[Schedule] Ignored names not in CREDENTIALS:", [...filteredOutNames].sort());
-					}
 
 					scheduleParsed = map;
 					return scheduleParsed;
@@ -13004,11 +12997,13 @@
 						 */
 						const people = (byDate[dateStr] || []).filter((p) => {
 							const isMine = myName && p.name === myName;
+							const isAllowed = isScheduleNameAllowed(p.name);
 
 							/*
 							 * USER SEARCH ACTIVE:
-							 * When searching for a user, remove the logged-in-user
-							 * pinning and show ONLY the searched user's schedule.
+							 * Search is deliberately unrestricted so people from
+							 * other departments (present in the schedule sheets)
+							 * can still be found. Shift filters are still respected.
 							 */
 							if (scheduleUserSearch) {
 								const userName = String(p.name || "")
@@ -13019,44 +13014,31 @@
 									return false;
 								}
 
-								/*
-								 * If a shift filter is selected, still respect it.
-								 */
 								if (anyShiftSelected) {
 									const k = getShiftKey(p.shift);
-
-									if (k === null) {
-										return false;
-									}
-
+									if (k === null) return false;
 									return scheduleVisibleShifts[k] !== false;
 								}
 
-								/*
-								 * Search is active but no shift filter is selected.
-								 * Show all shifts belonging to the searched user.
-								 */
+								// Search active, no shift filter → show all shifts of the matched person
 								return true;
 							}
 
 							/*
-							 * NO USER SEARCH:
-							 * Keep the existing behavior where the logged-in
-							 * user's schedule is pinned/shown by default.
+							 * NO USER SEARCH (normal schedule filtering):
+							 * Restrict to RetailzPOS Users (Credentials sheet) + always
+							 * allow the logged-in user's own row.
 							 */
+							if (!isAllowed && !isMine) {
+								return false;
+							}
+
 							if (!anyShiftSelected) {
 								return isMine;
 							}
 
-							/*
-							 * Shift filter is active with no user search.
-							 */
 							const k = getShiftKey(p.shift);
-
-							if (k === null) {
-								return false;
-							}
-
+							if (k === null) return false;
 							return scheduleVisibleShifts[k] !== false;
 						});
 						/*
