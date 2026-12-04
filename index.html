@@ -6054,9 +6054,11 @@
 							renderScheduleCalendar();
 						});
 					}
-					if (tabName === "knowledgebase" && !kbLoaded[currentKbType]) {
+					if (tabName === "knowledgebase") {
+						kbLoaded[currentKbType] = false;
 						loadKnowledgeBase(currentKbType);
 					}
+
 					if (tabName === "accounts" && !accountsLoaded) {
 						loadDepartmentAccounts();
 					}
@@ -9678,41 +9680,38 @@
 				 * Debounced trigger – call this from the issue field's input event
 				 */
 				async function onTicketIssueInput() {
-    clearTimeout(ticketSuggestionTimer);
+					clearTimeout(ticketSuggestionTimer);
 
-    ticketSuggestionTimer = setTimeout(async () => {
-        const query = (
-            document.getElementById("ticket-issue")?.value || ""
-        ).trim();
+					ticketSuggestionTimer = setTimeout(async () => {
+						const query = (document.getElementById("ticket-issue")?.value || "").trim();
 
-        if (query.length < 4) {
-            clearTicketSuggestions();
-            return;
-        }
+						if (query.length < 4) {
+							clearTicketSuggestions();
+							return;
+						}
 
-        try {
-            // Make sure the Ticketing KB is loaded first
-            await loadTicketingKb();
+						try {
+							// Make sure the Ticketing KB is loaded first
+							await loadTicketingKb();
 
-            // Search after the data is available
-            searchAndRenderTicketSuggestions(query);
+							// Search after the data is available
+							searchAndRenderTicketSuggestions(query);
+						} catch (err) {
+							console.error("Ticket suggestions error:", err);
 
-        } catch (err) {
-            console.error("Ticket suggestions error:", err);
+							const panel = document.getElementById("ticketSuggestionsPanel");
+							const list = document.getElementById("ticketSuggestionsList");
+							const empty = document.getElementById("ticketSuggestionsEmpty");
 
-            const panel = document.getElementById("ticketSuggestionsPanel");
-            const list = document.getElementById("ticketSuggestionsList");
-            const empty = document.getElementById("ticketSuggestionsEmpty");
-
-            if (panel && list && empty) {
-                list.innerHTML = "";
-                empty.textContent = "Unable to load Knowledge Base. Please try again.";
-                empty.style.display = "block";
-                panel.style.display = "block";
-            }
-        }
-    }, 450);
-}
+							if (panel && list && empty) {
+								list.innerHTML = "";
+								empty.textContent = "Unable to load Knowledge Base. Please try again.";
+								empty.style.display = "block";
+								panel.style.display = "block";
+							}
+						}
+					}, 450);
+				}
 
 				/**
 				 * Simple but effective keyword scoring against KB entries
@@ -9742,97 +9741,90 @@
 				 * Search KB + render results
 				 */
 				function searchAndRenderTicketSuggestions(query) {
+					const panel = document.getElementById("ticketSuggestionsPanel");
+					const list = document.getElementById("ticketSuggestionsList");
+					const empty = document.getElementById("ticketSuggestionsEmpty");
 
-    const panel = document.getElementById("ticketSuggestionsPanel");
-    const list = document.getElementById("ticketSuggestionsList");
-    const empty = document.getElementById("ticketSuggestionsEmpty");
+					if (!panel || !list || !empty) return;
 
-    if (!panel || !list || !empty) return;
+					// Normalize search text
+					const normalize = (text) =>
+						(text || "")
+							.toLowerCase()
+							.replace(/[^\w\s]/g, " ")
+							.replace(/\s+/g, " ")
+							.trim();
 
-    // Normalize search text
-    const normalize = (text) =>
-        (text || "")
-            .toLowerCase()
-            .replace(/[^\w\s]/g, " ")
-            .replace(/\s+/g, " ")
-            .trim();
+					const normalizedQuery = normalize(query);
 
-    const normalizedQuery = normalize(query);
+					const queryWords = normalizedQuery.split(/\s+/).filter((word) => word.length > 2);
 
-    const queryWords = normalizedQuery
-        .split(/\s+/)
-        .filter(word => word.length > 2);
+					if (!queryWords.length) {
+						clearTicketSuggestions();
+						return;
+					}
 
-    if (!queryWords.length) {
-        clearTicketSuggestions();
-        return;
-    }
+					// Search the loaded Ticketing KB
+					const entries = kbTicketingEntries
+						.map((entry) => {
+							const title = normalize(entry.title);
+							const content = normalize(entry.content);
+							const module = normalize(entry.module);
 
-    // Search the loaded Ticketing KB
-    const entries = kbTicketingEntries
-        .map(entry => {
+							let score = 0;
 
-            const title = normalize(entry.title);
-            const content = normalize(entry.content);
-            const module = normalize(entry.module);
+							// Exact title match
+							if (title === normalizedQuery) {
+								score += 100;
+							}
 
-            let score = 0;
+							// Partial title match
+							if (title.includes(normalizedQuery)) {
+								score += 50;
+							}
 
-            // Exact title match
-            if (title === normalizedQuery) {
-                score += 100;
-            }
+							// Keyword matching
+							queryWords.forEach((word) => {
+								if (title.includes(word)) {
+									score += 6;
+								}
 
-            // Partial title match
-            if (title.includes(normalizedQuery)) {
-                score += 50;
-            }
+								if (module.includes(word)) {
+									score += 3;
+								}
 
-            // Keyword matching
-            queryWords.forEach(word => {
+								if (content.includes(word)) {
+									score += 1.5;
+								}
+							});
 
-                if (title.includes(word)) {
-                    score += 6;
-                }
+							return {
+								...entry,
+								score,
+							};
+						})
+						.filter((entry) => entry.score > 2)
+						.sort((a, b) => b.score - a.score)
+						.slice(0, 6);
 
-                if (module.includes(word)) {
-                    score += 3;
-                }
+					currentSuggestions = entries;
 
-                if (content.includes(word)) {
-                    score += 1.5;
-                }
+					if (entries.length === 0) {
+						list.innerHTML = "";
 
-            });
+						empty.textContent = "No matching knowledge base entries found.";
 
-            return {
-                ...entry,
-                score
-            };
+						empty.style.display = "block";
+						panel.style.display = "block";
 
-        })
-        .filter(entry => entry.score > 2)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 6);
+						return;
+					}
 
-    currentSuggestions = entries;
+					empty.style.display = "none";
 
-    if (entries.length === 0) {
-
-        list.innerHTML = "";
-
-        empty.textContent = "No matching knowledge base entries found.";
-
-        empty.style.display = "block";
-        panel.style.display = "block";
-
-        return;
-    }
-
-    empty.style.display = "none";
-
-    list.innerHTML = entries
-        .map((e, idx) => `
+					list.innerHTML = entries
+						.map(
+							(e, idx) => `
             <div class="suggestion-item" style="
                 background: var(--bg-secondary);
                 border: 1px solid var(--border-color);
@@ -9861,11 +9853,15 @@
                         ${escapeHtml(e.title || "(Untitled)")}
                     </strong>
 
-                    ${e.module ? `
+                    ${
+											e.module
+												? `
                         <span class="kb-entry-module" style="font-size:0.62rem;">
                             ${escapeHtml(e.module)}
                         </span>
-                    ` : ""}
+                    `
+												: ""
+										}
 
                 </div>
 
@@ -9890,104 +9886,95 @@
                 </div>
 
             </div>
-        `)
-        .join("");
+        `,
+						)
+						.join("");
 
-    panel.style.display = "block";
-}
+					panel.style.display = "block";
+				}
 
 				/**
 				 * Apply a suggestion into the Quill resolution editor
 				 */
 				function applyTicketSuggestion(index) {
-    const entry = currentSuggestions[index];
+					const entry = currentSuggestions[index];
 
-    if (!entry) {
-        console.error("Ticket suggestion not found:", index);
-        showNotification("Unable to load suggestion.");
-        return;
-    }
+					if (!entry) {
+						console.error("Ticket suggestion not found:", index);
+						showNotification("Unable to load suggestion.");
+						return;
+					}
 
-    if (!quillEditor) {
-        console.error("Quill resolution editor is not initialized.");
-        showNotification("Resolution editor is not ready. Please try again.");
-        return;
-    }
+					if (!quillEditor) {
+						console.error("Quill resolution editor is not initialized.");
+						showNotification("Resolution editor is not ready. Please try again.");
+						return;
+					}
 
-    const content = (entry.content || "").trim();
+					const content = (entry.content || "").trim();
 
-    if (!content) {
-        showNotification("This Knowledge Base entry has no content.");
-        return;
-    }
+					if (!content) {
+						showNotification("This Knowledge Base entry has no content.");
+						return;
+					}
 
-    try {
-        // Convert plain text into HTML while preserving line breaks.
-        const contentHtml = /<[a-z][\s\S]*>/i.test(content)
-            ? content
-            : `<p>${escapeHtml(content).replace(/\r?\n/g, "<br>")}</p>`;
+					try {
+						// Convert plain text into HTML while preserving line breaks.
+						const contentHtml = /<[a-z][\s\S]*>/i.test(content) ? content : `<p>${escapeHtml(content).replace(/\r?\n/g, "<br>")}</p>`;
 
-        const isEmpty = isQuillContentEmpty(quillEditor);
+						const isEmpty = isQuillContentEmpty(quillEditor);
 
-        if (isEmpty) {
-            // Load content into an empty editor.
-            quillEditor.clipboard.dangerouslyPasteHTML(
-                contentHtml,
-                "user"
-            );
-        } else {
-            // Append content without deleting existing resolution.
-            const position = Math.max(0, quillEditor.getLength() - 1);
+						if (isEmpty) {
+							// Load content into an empty editor.
+							quillEditor.clipboard.dangerouslyPasteHTML(contentHtml, "user");
+						} else {
+							// Append content without deleting existing resolution.
+							const position = Math.max(0, quillEditor.getLength() - 1);
 
-            const separator = `
+							const separator = `
                 <p><br></p>
                 <hr>
                 <p><strong>From KB: ${escapeHtml(entry.title)}</strong></p>
             `;
 
-            quillEditor.clipboard.dangerouslyPasteHTML(
-                position,
-                separator + contentHtml,
-                "user"
-            );
-        }
+							quillEditor.clipboard.dangerouslyPasteHTML(position, separator + contentHtml, "user");
+						}
 
-        // Synchronize the hidden Resolution field.
-        const resolutionField = document.getElementById("ticket-resolution");
+						// Synchronize the hidden Resolution field.
+						const resolutionField = document.getElementById("ticket-resolution");
 
-        if (resolutionField) {
-            resolutionField.value = quillEditor.root.innerHTML;
-        }
+						if (resolutionField) {
+							resolutionField.value = quillEditor.root.innerHTML;
+						}
 
-        // Refresh preview and save form data.
-        ticketUpdatePreview();
-        saveFormData("ticket");
-        markDirty("ticket");
+						// Refresh preview and save form data.
+						ticketUpdatePreview();
+						saveFormData("ticket");
+						markDirty("ticket");
 
-        // Automatically populate Module if currently empty.
-        const moduleEl = document.getElementById("ticket-module");
-        const moduleCombo = document.getElementById("ticket-module-combobox");
+						// Automatically populate Module if currently empty.
+						const moduleEl = document.getElementById("ticket-module");
+						const moduleCombo = document.getElementById("ticket-module-combobox");
 
-        if (entry.module && moduleEl && !moduleEl.value) {
-            moduleEl.value = entry.module;
+						if (entry.module && moduleEl && !moduleEl.value) {
+							moduleEl.value = entry.module;
 
-            if (moduleCombo) {
-                moduleCombo.value = entry.module;
-            }
+							if (moduleCombo) {
+								moduleCombo.value = entry.module;
+							}
 
-            updateTemplateDropdown();
-        }
+							updateTemplateDropdown();
+						}
 
-        showNotification(`Loaded: ${entry.title}`);
+						showNotification(`Loaded: ${entry.title}`);
 
-        // Close suggestions after successfully loading.
-        clearTicketSuggestions();
-
-    } catch (err) {
-        console.error("Failed to apply ticket suggestion:", err);
-        showNotification("Failed to load Knowledge Base content.");
-    }
-}
+						// Close suggestions after successfully loading.
+						clearTicketSuggestions();
+					} catch (err) {
+						console.error("Failed to apply ticket suggestion:", err);
+						showNotification("Failed to load Knowledge Base content.");
+					}
+				}
 
 				/**
 				 * Clear suggestions UI
@@ -12242,70 +12229,46 @@
 				}
 
 				async function loadTicketingKb() {
+					const data = await fetchFromProxy({
+						action: "getSheetData",
+						sheetName: TICKETING_KB_SHEET_NAME,
+						_ts: Date.now(),
+					});
 
-    // Avoid unnecessary reloads
-    if (kbLoaded.ticketing && kbTicketingEntries.length > 0) {
-        return;
-    }
+					if (!data || !Array.isArray(data.values)) {
+						throw new Error("Invalid response from Ticketing Knowledge Base.");
+					}
 
-    // Prevent duplicate simultaneous requests
-    if (ticketingKbLoadPromise) {
-        return ticketingKbLoadPromise;
-    }
+					const rows = data.values.slice(1);
 
-    ticketingKbLoadPromise = (async () => {
+					kbTicketingEntries = rows
+						.map((r, i) => ({
+							id: `tk_${i}`,
+							module: (r[0] || "").toString().trim(),
+							title: (r[1] || "").toString().trim(),
+							content: (r[2] || "").toString().trim(),
+							source: "ticketing",
+							rowIndex: i + 2,
+						}))
+						.filter((e) => e.title && e.content);
 
-        try {
-            const data = await fetchFromProxy({
-                action: "getSheetData",
-                sheetName: TICKETING_KB_SHEET_NAME
-            });
+					allTemplates = kbTicketingEntries.map((e) => ({
+						module: e.module,
+						title: e.title,
+						steps: e.content,
+					}));
 
-            const rows = (data.values || []).slice(1);
+					updateTemplateDropdown();
 
-            kbTicketingEntries = rows
-                .map((r, i) => ({
-                    id: `tk_${i}`,
-                    module: (r[0] || "").toString().trim(),
-                    title: (r[1] || "").toString().trim(),
-                    content: (r[2] || "").toString().trim(),
-                    source: "ticketing",
-                    rowIndex: i + 2
-                }))
-                .filter(e => e.title && e.content);
+					// Refresh suggestions if the user has already entered an issue.
+					const currentIssue = document.getElementById("ticket-issue")?.value?.trim();
 
-            // Update existing template dropdown
-            allTemplates = kbTicketingEntries.map(e => ({
-                module: e.module,
-                title: e.title,
-                steps: e.content
-            }));
+					if (currentIssue && currentIssue.length >= 4) {
+						searchAndRenderTicketSuggestions(currentIssue);
+					}
 
-            updateTemplateDropdown();
-
-            // Mark KB as successfully loaded
-            kbLoaded.ticketing = true;
-
-            console.log(
-                `Ticketing Knowledge Base loaded: ${kbTicketingEntries.length} entries`
-            );
-
-        } catch (err) {
-
-            kbLoaded.ticketing = false;
-
-            console.error("Failed to load Ticketing KB:", err);
-
-            throw err;
-
-        } finally {
-            ticketingKbLoadPromise = null;
-        }
-
-    })();
-
-    return ticketingKbLoadPromise;
-}
+					console.log("Ticketing KB refreshed:", kbTicketingEntries.length, "entries");
+				}
 
 				async function loadHrmsKb() {
 					try {
@@ -12499,13 +12462,17 @@
 				async function saveKbEntry() {
 					const source = document.getElementById("kbEntrySource").value || currentKbType;
 					const sheetName = getKbSheetName(source);
+
 					const titleInput = document.getElementById("kbEntryTitle");
 					const contentInput = document.getElementById("kbEntryContent");
 					const moduleEl = document.getElementById("kbEntryModule");
 					const errEl = document.getElementById("kbEntryError");
+					const saveBtn = document.getElementById("kbEntrySaveBtn");
 
 					const title = titleInput.value.trim();
+
 					let content = contentInput.value.trim();
+
 					const module = source === "ticketing" ? moduleEl.value.trim() : "";
 
 					if (kbQuill && isQuillContentEmpty(kbQuill)) {
@@ -12517,63 +12484,85 @@
 						return;
 					}
 
-					const saveBtn = document.getElementById("kbEntrySaveBtn");
 					saveBtn.disabled = true;
 					saveBtn.textContent = "Saving...";
+					errEl.textContent = "";
 
 					try {
+						let response;
+
 						if (editingKbId) {
-							// === UPDATE ===
+							// UPDATE EXISTING ENTRY
 							const list = source === "ticketing" ? kbTicketingEntries : kbHrmsEntries;
-							const idx = list.findIndex((e) => e.id === editingKbId);
-							if (idx === -1) throw new Error("Entry not found.");
-							const rowIndex = list[idx].rowIndex;
 
-							const payload = {
-								action: "updateKnowledgeBaseEntry",
-								sheetName: sheetName,
-								rowIndex: rowIndex,
-								title: title,
-								content: content,
-							};
-							if (source === "ticketing") payload.module = module;
+							const entry = list.find((e) => e.id === editingKbId);
 
-							await fetchFromProxyPOST(payload);
-
-							if (source === "ticketing") {
-								list[idx] = { ...list[idx], module, title, content };
-								allTemplates = kbTicketingEntries.map((e) => ({ module: e.module, title: e.title, steps: e.content }));
-								updateTemplateDropdown();
-							} else {
-								list[idx] = { ...list[idx], title, content };
+							if (!entry) {
+								throw new Error("Entry not found.");
 							}
 
-							showNotification("Entry updated!");
+							response = await fetchFromProxyPOST({
+								action: "updateKnowledgeBaseEntry",
+								sheetName: sheetName,
+								rowIndex: entry.rowIndex,
+								title: title,
+								content: content,
+								...(source === "ticketing" ? { module: module } : {}),
+							});
 						} else {
-							// === ADD ===
+							// ADD NEW ENTRY
 							const currentUser = getLoggedInUser();
-							const payload = {
+
+							response = await fetchFromProxyPOST({
 								action: "addKnowledgeBaseEntry",
 								sheetName: sheetName,
 								title: title,
 								content: content,
-							};
-							if (source === "ticketing") {
-								payload.module = module;
-							} else {
-								payload.createdBy = currentUser ? currentUser.support || "" : "";
-							}
-
-							await fetchFromProxyPOST(payload);
-							showNotification("Entry added!");
-
-							kbLoaded[source] = false;
-							await loadKnowledgeBase(source);
+								...(source === "ticketing"
+									? { module: module }
+									: {
+											createdBy: currentUser ? currentUser.support || "" : "",
+										}),
+							});
 						}
+
+						// Inspect the response from Google Apps Script.
+						console.log("Knowledge Base save response:", response);
+
+						if (response?.success === false || response?.status === "error" || response?.error) {
+							throw new Error(response.error || response.message || "Google Sheets rejected the save.");
+						}
+
+						// Force a fresh read after the write.
+						kbLoaded[source] = false;
+
+						if (source === "ticketing") {
+							await loadTicketingKb();
+						} else {
+							await loadHrmsKb();
+						}
+
+						kbLoaded[source] = true;
+
+						// Verify the saved entry exists in the refreshed data.
+						const refreshedEntries = source === "ticketing" ? kbTicketingEntries : kbHrmsEntries;
+
+						const savedEntry = refreshedEntries.find((e) => e.title === title && e.content === content && (source !== "ticketing" || e.module === module));
+
+						if (!savedEntry) {
+							throw new Error("The save request returned, but the entry could not be verified in the refreshed Knowledge Base. Please check the Google Sheet.");
+						}
+
+						showNotification(editingKbId ? "Knowledge Base entry updated and verified!" : "Knowledge Base entry added and verified!");
+
 						closeKbEntryModal();
 						renderKnowledgeBase();
 					} catch (err) {
-						errEl.textContent = `Error: ${err.message}`;
+						console.error("Knowledge Base save failed:", err);
+
+						errEl.textContent = `Save failed: ${err.message}`;
+
+						showNotification("Knowledge Base save could not be verified.");
 					} finally {
 						saveBtn.disabled = false;
 						saveBtn.textContent = "Save";
