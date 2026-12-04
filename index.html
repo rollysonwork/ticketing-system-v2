@@ -7392,6 +7392,8 @@
 
 				function clearFormFields(prefix) {
 					if (prefix === "ticket") {
+						// Clear Suggested Solutions from Live Preview
+						clearTicketSuggestions();
 						const fields = ["portal", "store", "zip", "contactPerson", "contactNumber", "issue", "escalated", "remarks", "note"];
 						fields.forEach((id) => {
 							const el = document.getElementById(`ticket-${id}`);
