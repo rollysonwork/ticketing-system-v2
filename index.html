@@ -4572,6 +4572,15 @@
 								<span id="ticket-previewIssue" class="preview-multiline"></span>
 							</div>
 							<br />
+							<!-- ===== Smart Suggestions Panel ===== -->
+							<div id="ticketSuggestionsPanel" style="display: none; margin: 16px 0; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 14px; overflow: hidden">
+								<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border-color); background: var(--bg-secondary)">
+									<strong style="font-size: 0.78rem; color: var(--accent-color); text-transform: uppercase; letter-spacing: 0.04em"> <i class="bi bi-lightbulb-fill"></i> Suggested Solutions </strong>
+									<button type="button" onclick="clearTicketSuggestions()" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1rem" title="Clear">×</button>
+								</div>
+								<div id="ticketSuggestionsList" style="max-height: 280px; overflow-y: auto; padding: 8px"></div>
+								<div id="ticketSuggestionsEmpty" style="display: none; padding: 16px; text-align: center; color: var(--text-muted); font-size: 0.82rem">No matching knowledge base entries found</div>
+							</div>
 							<div><strong>NOTE:</strong></div>
 							<div>
 								<span id="ticket-previewNote" class="preview-multiline"></span>
@@ -9658,6 +9667,337 @@
 					});
 				}
 
+				/* ============================================================
+   SMART TICKET SUGGESTIONS
+   ============================================================ */
+
+				let ticketSuggestionTimer = null;
+				let currentSuggestions = [];
+
+				/**
+				 * Debounced trigger – call this from the issue field's input event
+				 */
+				async function onTicketIssueInput() {
+    clearTimeout(ticketSuggestionTimer);
+
+    ticketSuggestionTimer = setTimeout(async () => {
+        const query = (
+            document.getElementById("ticket-issue")?.value || ""
+        ).trim();
+
+        if (query.length < 4) {
+            clearTicketSuggestions();
+            return;
+        }
+
+        try {
+            // Make sure the Ticketing KB is loaded first
+            await loadTicketingKb();
+
+            // Search after the data is available
+            searchAndRenderTicketSuggestions(query);
+
+        } catch (err) {
+            console.error("Ticket suggestions error:", err);
+
+            const panel = document.getElementById("ticketSuggestionsPanel");
+            const list = document.getElementById("ticketSuggestionsList");
+            const empty = document.getElementById("ticketSuggestionsEmpty");
+
+            if (panel && list && empty) {
+                list.innerHTML = "";
+                empty.textContent = "Unable to load Knowledge Base. Please try again.";
+                empty.style.display = "block";
+                panel.style.display = "block";
+            }
+        }
+    }, 450);
+}
+
+				/**
+				 * Simple but effective keyword scoring against KB entries
+				 */
+				function scoreSuggestion(entry, queryWords) {
+					const title = (entry.title || "").toLowerCase();
+					const content = (entry.content || "").toLowerCase();
+					const module = (entry.module || "").toLowerCase();
+					let score = 0;
+
+					queryWords.forEach((word) => {
+						if (word.length < 3) return;
+						if (title.includes(word)) score += 6;
+						if (module.includes(word)) score += 3;
+						if (content.includes(word)) score += 1.5;
+					});
+
+					// Boost exact phrase matches
+					const fullQuery = queryWords.join(" ");
+					if (title.includes(fullQuery)) score += 10;
+					if (content.includes(fullQuery)) score += 4;
+
+					return score;
+				}
+
+				/**
+				 * Search KB + render results
+				 */
+				function searchAndRenderTicketSuggestions(query) {
+
+    const panel = document.getElementById("ticketSuggestionsPanel");
+    const list = document.getElementById("ticketSuggestionsList");
+    const empty = document.getElementById("ticketSuggestionsEmpty");
+
+    if (!panel || !list || !empty) return;
+
+    // Normalize search text
+    const normalize = (text) =>
+        (text || "")
+            .toLowerCase()
+            .replace(/[^\w\s]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+
+    const normalizedQuery = normalize(query);
+
+    const queryWords = normalizedQuery
+        .split(/\s+/)
+        .filter(word => word.length > 2);
+
+    if (!queryWords.length) {
+        clearTicketSuggestions();
+        return;
+    }
+
+    // Search the loaded Ticketing KB
+    const entries = kbTicketingEntries
+        .map(entry => {
+
+            const title = normalize(entry.title);
+            const content = normalize(entry.content);
+            const module = normalize(entry.module);
+
+            let score = 0;
+
+            // Exact title match
+            if (title === normalizedQuery) {
+                score += 100;
+            }
+
+            // Partial title match
+            if (title.includes(normalizedQuery)) {
+                score += 50;
+            }
+
+            // Keyword matching
+            queryWords.forEach(word => {
+
+                if (title.includes(word)) {
+                    score += 6;
+                }
+
+                if (module.includes(word)) {
+                    score += 3;
+                }
+
+                if (content.includes(word)) {
+                    score += 1.5;
+                }
+
+            });
+
+            return {
+                ...entry,
+                score
+            };
+
+        })
+        .filter(entry => entry.score > 2)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 6);
+
+    currentSuggestions = entries;
+
+    if (entries.length === 0) {
+
+        list.innerHTML = "";
+
+        empty.textContent = "No matching knowledge base entries found.";
+
+        empty.style.display = "block";
+        panel.style.display = "block";
+
+        return;
+    }
+
+    empty.style.display = "none";
+
+    list.innerHTML = entries
+        .map((e, idx) => `
+            <div class="suggestion-item" style="
+                background: var(--bg-secondary);
+                border: 1px solid var(--border-color);
+                border-left: 4px solid var(--accent-color);
+                border-radius: 10px;
+                padding: 10px 12px;
+                margin-bottom: 8px;
+                cursor: pointer;
+                transition: var(--transition);
+            "
+            onclick="applyTicketSuggestion(${idx})"
+            onmouseover="this.style.borderColor='var(--accent-color)'; this.style.transform='translateY(-1px)'"
+            onmouseout="this.style.borderColor='var(--border-color)'; this.style.transform='none'">
+
+                <div style="
+                    display:flex;
+                    justify-content:space-between;
+                    gap:8px;
+                    margin-bottom:4px;
+                ">
+
+                    <strong style="
+                        font-size:0.88rem;
+                        color:var(--text-primary);
+                    ">
+                        ${escapeHtml(e.title || "(Untitled)")}
+                    </strong>
+
+                    ${e.module ? `
+                        <span class="kb-entry-module" style="font-size:0.62rem;">
+                            ${escapeHtml(e.module)}
+                        </span>
+                    ` : ""}
+
+                </div>
+
+                <div style="
+                    font-size:0.75rem;
+                    color:var(--text-muted);
+                    display:-webkit-box;
+                    -webkit-line-clamp:2;
+                    -webkit-box-orient:vertical;
+                    overflow:hidden;
+                ">
+                    ${escapeHtml(htmlToPlainText(e.content || "").slice(0, 140))}…
+                </div>
+
+                <div style="
+                    margin-top:6px;
+                    font-size:0.68rem;
+                    color:var(--accent-color);
+                    font-weight:600;
+                ">
+                    Click to load into Resolution →
+                </div>
+
+            </div>
+        `)
+        .join("");
+
+    panel.style.display = "block";
+}
+
+				/**
+				 * Apply a suggestion into the Quill resolution editor
+				 */
+				function applyTicketSuggestion(index) {
+    const entry = currentSuggestions[index];
+
+    if (!entry) {
+        console.error("Ticket suggestion not found:", index);
+        showNotification("Unable to load suggestion.");
+        return;
+    }
+
+    if (!quillEditor) {
+        console.error("Quill resolution editor is not initialized.");
+        showNotification("Resolution editor is not ready. Please try again.");
+        return;
+    }
+
+    const content = (entry.content || "").trim();
+
+    if (!content) {
+        showNotification("This Knowledge Base entry has no content.");
+        return;
+    }
+
+    try {
+        // Convert plain text into HTML while preserving line breaks.
+        const contentHtml = /<[a-z][\s\S]*>/i.test(content)
+            ? content
+            : `<p>${escapeHtml(content).replace(/\r?\n/g, "<br>")}</p>`;
+
+        const isEmpty = isQuillContentEmpty(quillEditor);
+
+        if (isEmpty) {
+            // Load content into an empty editor.
+            quillEditor.clipboard.dangerouslyPasteHTML(
+                contentHtml,
+                "user"
+            );
+        } else {
+            // Append content without deleting existing resolution.
+            const position = Math.max(0, quillEditor.getLength() - 1);
+
+            const separator = `
+                <p><br></p>
+                <hr>
+                <p><strong>From KB: ${escapeHtml(entry.title)}</strong></p>
+            `;
+
+            quillEditor.clipboard.dangerouslyPasteHTML(
+                position,
+                separator + contentHtml,
+                "user"
+            );
+        }
+
+        // Synchronize the hidden Resolution field.
+        const resolutionField = document.getElementById("ticket-resolution");
+
+        if (resolutionField) {
+            resolutionField.value = quillEditor.root.innerHTML;
+        }
+
+        // Refresh preview and save form data.
+        ticketUpdatePreview();
+        saveFormData("ticket");
+        markDirty("ticket");
+
+        // Automatically populate Module if currently empty.
+        const moduleEl = document.getElementById("ticket-module");
+        const moduleCombo = document.getElementById("ticket-module-combobox");
+
+        if (entry.module && moduleEl && !moduleEl.value) {
+            moduleEl.value = entry.module;
+
+            if (moduleCombo) {
+                moduleCombo.value = entry.module;
+            }
+
+            updateTemplateDropdown();
+        }
+
+        showNotification(`Loaded: ${entry.title}`);
+
+        // Close suggestions after successfully loading.
+        clearTicketSuggestions();
+
+    } catch (err) {
+        console.error("Failed to apply ticket suggestion:", err);
+        showNotification("Failed to load Knowledge Base content.");
+    }
+}
+
+				/**
+				 * Clear suggestions UI
+				 */
+				function clearTicketSuggestions() {
+					const panel = document.getElementById("ticketSuggestionsPanel");
+					if (panel) panel.style.display = "none";
+					currentSuggestions = [];
+				}
+
 				let myPendingCache = [];
 				let myPendingCacheTime = 0;
 
@@ -11856,6 +12196,7 @@
 				let kbTicketingEntries = []; // from TROUBLESHOOTING TEMPLATES sheet
 				let kbHrmsEntries = []; // from HRMS KNOWLEDGE BASE sheet
 				let kbLoaded = { ticketing: false, hrms: false };
+				let ticketingKbLoadPromise = null;
 
 				const HRMS_KB_SHEET_NAME = "HRMS KNOWLEDGE BASE";
 				const TICKETING_KB_SHEET_NAME = "TICKETING KNOWLEDGE BASE";
@@ -11901,22 +12242,70 @@
 				}
 
 				async function loadTicketingKb() {
-					const data = await fetchFromProxy({ action: "getSheetData", sheetName: TICKETING_KB_SHEET_NAME });
-					const rows = (data.values || []).slice(1);
-					kbTicketingEntries = rows
-						.map((r, i) => ({
-							id: `tk_${i}`,
-							module: (r[0] || "").toString().trim(),
-							title: (r[1] || "").toString().trim(),
-							content: (r[2] || "").toString().trim(),
-							source: "ticketing",
-							rowIndex: i + 2,
-						}))
-						.filter((e) => e.title && e.content);
 
-					allTemplates = kbTicketingEntries.map((e) => ({ module: e.module, title: e.title, steps: e.content }));
-					updateTemplateDropdown();
-				}
+    // Avoid unnecessary reloads
+    if (kbLoaded.ticketing && kbTicketingEntries.length > 0) {
+        return;
+    }
+
+    // Prevent duplicate simultaneous requests
+    if (ticketingKbLoadPromise) {
+        return ticketingKbLoadPromise;
+    }
+
+    ticketingKbLoadPromise = (async () => {
+
+        try {
+            const data = await fetchFromProxy({
+                action: "getSheetData",
+                sheetName: TICKETING_KB_SHEET_NAME
+            });
+
+            const rows = (data.values || []).slice(1);
+
+            kbTicketingEntries = rows
+                .map((r, i) => ({
+                    id: `tk_${i}`,
+                    module: (r[0] || "").toString().trim(),
+                    title: (r[1] || "").toString().trim(),
+                    content: (r[2] || "").toString().trim(),
+                    source: "ticketing",
+                    rowIndex: i + 2
+                }))
+                .filter(e => e.title && e.content);
+
+            // Update existing template dropdown
+            allTemplates = kbTicketingEntries.map(e => ({
+                module: e.module,
+                title: e.title,
+                steps: e.content
+            }));
+
+            updateTemplateDropdown();
+
+            // Mark KB as successfully loaded
+            kbLoaded.ticketing = true;
+
+            console.log(
+                `Ticketing Knowledge Base loaded: ${kbTicketingEntries.length} entries`
+            );
+
+        } catch (err) {
+
+            kbLoaded.ticketing = false;
+
+            console.error("Failed to load Ticketing KB:", err);
+
+            throw err;
+
+        } finally {
+            ticketingKbLoadPromise = null;
+        }
+
+    })();
+
+    return ticketingKbLoadPromise;
+}
 
 				async function loadHrmsKb() {
 					try {
@@ -13709,6 +14098,15 @@
 							});
 					});
 
+					// Smart Suggestions
+					const ticketIssueEl = document.getElementById("ticket-issue");
+					if (ticketIssueEl) {
+						ticketIssueEl.addEventListener("input", onTicketIssueInput);
+						ticketIssueEl.addEventListener("blur", () => {
+							// optional: keep suggestions visible a bit longer
+						});
+					}
+
 					const schedulerFields = ["portal", "storeName", "zipcode", "contact", "contactNumber", "email", "scheduleDate", "scheduleTime", "businessType", "timezone"];
 					schedulerFields.forEach((id) => {
 						const el = document.getElementById(`scheduler-${id}`);
@@ -14158,6 +14556,7 @@
 				window.clearFormOnly = clearFormOnly;
 				window.editEntry = editEntry;
 				window.softDeleteEntry = softDeleteEntry;
+				window.applyTicketSuggestion = applyTicketSuggestion;
 				window.copyRow = copyRow;
 				window.selectStore = selectStore;
 				window.highlightResult = highlightResult;
