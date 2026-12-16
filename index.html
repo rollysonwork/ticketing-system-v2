@@ -11679,6 +11679,7 @@
 				let allAnnouncementsCache = [];
 				let currentAnnouncementIndex = 0;
 				let announcementAutoSlideTimer = null;
+				let announcementExpiryTimer = null;
 
 				/* ==================== ANNOUNCEMENT ACKNOWLEDGMENTS ==================== */
 				let announcementAcks = {}; // key -> Set of support names who acknowledged
@@ -11687,7 +11688,33 @@
 				let acksLoaded = false;
 
 				function getAnnouncementKey(a) {
-					return JSON.stringify([(a.details || "").trim(), (a.support || "").trim()]);
+					return JSON.stringify([(a.rawDetails || a.details || "").trim(), (a.support || "").trim()]);
+				}
+
+				function parseAnnouncementExpiry(rawDetails) {
+					const marker = /<span\b[^>]*data-announcement-expires=["'](\d+)["'][^>]*>\s*<\/span>\s*$/i;
+					const match = String(rawDetails || "").match(marker);
+					return {
+						details: String(rawDetails || "").replace(marker, "").trim(),
+						expiresAt: match ? Number(match[1]) : null,
+					};
+				}
+
+				function scheduleAnnouncementExpiry(announcements) {
+					if (announcementExpiryTimer) {
+						clearTimeout(announcementExpiryTimer);
+						announcementExpiryTimer = null;
+					}
+
+					const expirations = announcements.map((announcement) => announcement.expiresAt).filter((expiresAt) => Number.isFinite(expiresAt));
+					if (!expirations.length) return;
+
+					const earliestExpiry = Math.min(...expirations);
+					const delay = earliestExpiry <= Date.now() ? 5 * 60 * 1000 : earliestExpiry - Date.now() + 50;
+					announcementExpiryTimer = setTimeout(() => {
+						announcementExpiryTimer = null;
+						loadAnnouncements();
+					}, Math.min(delay, 2147483647));
 				}
 
 				async function ensureAnnouncementUsersLoaded(force = false) {
@@ -11751,21 +11778,44 @@
 
 						// Col A = SUBJECT, Col B = DETAILS, Col C = SUPPORT
 						const announcements = rows
-							.map((r) => ({
-								details: (r[0] || "").toString(), // Col A
-								support: (r[1] || "").toString(), // Col B
-							}))
-							.filter((a) => a.details.trim() !== "");
+							.map((r) => {
+								const rawDetails = (r[0] || "").toString();
+								const parsed = parseAnnouncementExpiry(rawDetails);
+								return {
+									details: parsed.details,
+									rawDetails,
+									expiresAt: parsed.expiresAt,
+									support: (r[1] || "").toString(), // Col B
+								};
+							})
+							.filter((announcement) => announcement.details.trim() !== "");
 
-						announcements.reverse();
-						allAnnouncementsCache = announcements;
+						const activeAnnouncements = [];
+						for (const announcement of announcements) {
+							if (!announcement.expiresAt || announcement.expiresAt > Date.now()) {
+								activeAnnouncements.push(announcement);
+								continue;
+							}
 
-						if (currentAnnouncementIndex >= announcements.length) {
+							try {
+								await deleteAnnouncementSilent(announcement.rawDetails, announcement.support);
+							} catch (err) {
+								console.error("Failed to automatically delete expired announcement:", err);
+								showNotification(`Failed to automatically delete an expired announcement: ${err.message}`);
+								activeAnnouncements.push(announcement);
+							}
+						}
+
+						activeAnnouncements.reverse();
+						allAnnouncementsCache = activeAnnouncements;
+						scheduleAnnouncementExpiry(activeAnnouncements);
+
+						if (currentAnnouncementIndex >= activeAnnouncements.length) {
 							currentAnnouncementIndex = 0;
 						}
 
-						renderAnnouncementCarousel(announcements);
-						renderAnnouncementTabList(announcements);
+						renderAnnouncementCarousel(activeAnnouncements);
+						renderAnnouncementTabList(activeAnnouncements);
 					} catch (err) {
 						const msg = typeof err.message === "string" && err.message !== "[object Object]" ? err.message : "No announcements yet.";
 						if (carousel) carousel.innerHTML = `<div class="announcement-carousel-empty">${escapeHtml(msg)}</div>`;
@@ -11961,7 +12011,7 @@
 							action: "acknowledgeAnnouncement",
 							key: key,
 							support: mySupport,
-							details: announcement.details || "",
+							details: announcement.rawDetails || announcement.details || "",
 							postedBy: announcement.support || "",
 						});
 
@@ -11992,7 +12042,7 @@
 
 				async function autoDeleteAcknowledgedAnnouncement(announcement) {
 					try {
-						await deleteAnnouncementSilent(announcement.details || "", announcement.support || "");
+						await deleteAnnouncementSilent(announcement.rawDetails || announcement.details || "", announcement.support || "");
 
 						const key = getAnnouncementKey(announcement);
 						delete announcementAcks[key];
@@ -12061,7 +12111,7 @@
     ${a.support ? `<div class="announcement-support"><i class="bi bi-person-fill"></i> Posted by: <strong>${escapeHtml(a.support)}</strong></div>` : ""}
 </div>
 <button class="announcement-delete-btn"
-        data-details="${escapeHtml(a.details)}"
+        data-details="${escapeHtml(a.rawDetails || a.details)}"
         data-support="${escapeHtml(a.support)}"
         title="Delete announcement">
     <i class="bi bi-trash3-fill"></i>
@@ -12092,11 +12142,15 @@
 
 					const currentUser = getLoggedInUser();
 					const support = currentUser ? currentUser.support || "" : "";
+					const role = currentUser ? (currentUser.role || "").trim().toUpperCase() : "";
+					const expiryDuration = role === "TL" ? 5 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+					const expiresAt = Date.now() + expiryDuration;
+					const storedDetails = `${details}<span style="display:none" data-announcement-expires="${expiresAt}"></span>`;
 
 					try {
 						await fetchFromProxyPOST({
 							action: "addAnnouncement",
-							details: details,
+							details: storedDetails,
 							support: support,
 						});
 						showNotification("Announcement posted!");
@@ -12641,7 +12695,7 @@
 								rowIndex: entry.rowIndex,
 								title: title,
 								content: content,
-								...(source === "ticketing" ? { module: module } : {}),
+								...(source === "ticketing" ? { module: module, troubleshooting: content } : {}),
 							});
 						} else {
 							// ADD NEW ENTRY
@@ -12653,7 +12707,7 @@
 								title: title,
 								content: content,
 								...(source === "ticketing"
-									? { module: module }
+									? { module: module, troubleshooting: content }
 									: {
 											createdBy: currentUser ? currentUser.support || "" : "",
 										}),
