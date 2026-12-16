@@ -8666,9 +8666,10 @@
 					};
 				}
 
-				function generateShiftReportPlain(entries) {
+				function generateShiftReportPlain(entries, huddleReport) {
 					const indent = (level) => " ".repeat(level * 5);
 					const visible = entries || [];
+					const huddle = huddleReport || { firstHour: [], middle: [], lastHour: [], endorsed: [] };
 
 					const baseDate = getShiftReportBaseDate();
 					const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -8770,7 +8771,7 @@
 					const staticSections = [
 						`${indent(1)}5. Updates / Notices`,
 						`${indent(1)}The current latest versions:`,
-						`${indent(2)}RetailzPOS: Version Code 254 (All)`,
+						`${indent(2)}RetailzPOS: Version Code 259 (All)`,
 						`${indent(2)}Moolah Points: Version Code 45 (All)`,
 						"",
 						`${indent(2)}Reminders for Retailz team members:`,
@@ -8787,27 +8788,25 @@
 						`${indent(1)}7. Tasks/Tickets to be Delegated: No delegated task for today`,
 						"",
 						`${indent(1)}8. Daily Huddle:`,
-
-						`${indent(1)}• First Hour of Shift (8:00 AM – 9:00 AM EST)`,
-						`${indent(2)}◦ Reviewed previous shift's pending tickets, contacted merchants with updates, closed resolved cases, and handled incoming merchant calls.`,
-
+						`${indent(1)}• First Hour of Shift (${huddleTimes.firstHour})`,
+						...(huddle.firstHour || []).filter((line) => line.trim()).map((line) => `${indent(2)}◦ ${line.trim()}`),
 						`${indent(1)}• Middle of Shift`,
-						`${indent(2)}◦ Continued assisting incoming merchant calls, monitored open and pending tickets, and followed up with the India Team regarding cases requiring further investigation or backend assistance.`,
-
-						`${indent(1)}• Last Hour of Shift (4:00 PM – 5:00 PM EST)`,
-						`${indent(2)}◦ Reviewed and finalized tickets, updated and closed resolved cases, and identified pending concerns for endorsement to the next shift.`,
+						...(huddle.middle || []).filter((line) => line.trim()).map((line) => `${indent(2)}◦ ${line.trim()}`),
+						`${indent(1)}• Last Hour of Shift (${huddleTimes.lastHour})`,
+						...(huddle.lastHour || []).filter((line) => line.trim()).map((line) => `${indent(2)}◦ ${line.trim()}`),
 
 						"",
-						`${indent(1)}The following tickets were endorsed:`,
-
-						...(pendingCount > 0 ? pendingEntries.map((e) => `${indent(2)}- ${e.remarks || ""} -`) : [`${indent(2)}- No tickets were endorsed.`]),
+						`${indent(1)}Endorsed Tickets:`,
+						...(huddle.endorsed || []).filter((item) => item.ticketNumber.trim() || item.note.trim()).map((item) => `${indent(2)}- ${item.ticketNumber.trim()} - ${item.note.trim()}`),
+						...((huddle.endorsed || []).some((item) => item.ticketNumber.trim() || item.note.trim()) ? [] : [`${indent(2)}- No tickets were endorsed.`]),
 					].join("\n");
 
 					return [dateLine, shiftLine, "", "Good day everyone,", "", "Please find below the shift report for today,", "", `${indent(1)}1. Pending Tickets: ${pendingCount}`, pendingList, "", `${indent(1)}2. Total Calls: ${totalCalls}`, "", "", `${indent(1)}3. Total Other Tasks: ${otherCount}`, otherList, "", `${indent(1)}4. Scheduled Training/Demo (Merchant)`, trainingLine, demoLine, "", staticSections].join("\n");
 				}
 
-				function generateShiftReportHTML(entries) {
+				function generateShiftReportHTML(entries, huddleReport) {
 					const visible = entries || [];
+					const huddle = huddleReport || { firstHour: [], middle: [], lastHour: [], endorsed: [] };
 
 					const baseDate = getShiftReportBaseDate();
 
@@ -8962,7 +8961,7 @@
 		</div>
 
 		<div style="margin-left:50px;">
-			RetailzPOS: Version Code 254 (All)
+			RetailzPOS: Version Code 259 (All)
 		</div>
 
 		<div style="margin-left:50px;">
@@ -9007,58 +9006,25 @@
 	"
 >
 
-	<!-- FIRST HOUR -->
-	<li style="margin:0;">
-		First Hour of Shift
-		(${escapeHtml(huddleTimes.firstHour)})
-
-		<ul
-			style="
-				margin:0;
-				padding-left:20px;
-				list-style-type:circle;
-			"
-		>
-			<li style="margin:0;">
-				Reviewed previous shift's pending tickets, contacted merchants with updates, closed resolved cases, and handled incoming merchant calls.
-			</li>
-		</ul>
-	</li>
-
-	<!-- MIDDLE OF SHIFT -->
-	<li style="margin:0;">
-		Middle of Shift
-
-		<ul
-			style="
-				margin:0;
-				padding-left:20px;
-				list-style-type:circle;
-			"
-		>
-			<li style="margin:0;">
-				Continued assisting incoming merchant calls, monitored open and pending tickets, and followed up with the India Team regarding cases requiring further investigation or backend assistance.
-			</li>
-		</ul>
-	</li>
-
-	<!-- LAST HOUR -->
-	<li style="margin:0;">
-		Last Hour of Shift
-		(${escapeHtml(huddleTimes.lastHour)})
-
-		<ul
-			style="
-				margin:0;
-				padding-left:20px;
-				list-style-type:circle;
-			"
-		>
-			<li style="margin:0;">
-				Reviewed and finalized tickets, updated and closed resolved cases, and identified pending concerns for endorsement to the next shift.
-			</li>
-		</ul>
-	</li>
+	${[
+		{ title: `First Hour of Shift (${huddleTimes.firstHour})`, lines: huddle.firstHour },
+		{ title: "Middle of Shift", lines: huddle.middle },
+		{ title: `Last Hour of Shift (${huddleTimes.lastHour})`, lines: huddle.lastHour },
+	]
+		.map(
+			(section) => `
+				<li style="margin:0;">
+					${escapeHtml(section.title)}
+					<ul style="margin:0; padding-left:20px; list-style-type:circle;">
+						${(section.lines || [])
+							.filter((line) => line.trim())
+							.map((line) => `<li style="margin:0;">${escapeHtml(line.trim())}</li>`)
+							.join("")}
+					</ul>
+				</li>
+			`,
+		)
+		.join("")}
 
 </ul>
 
@@ -9069,27 +9035,16 @@
 		margin-left:25px;
 	"
 >
-	The following tickets were endorsed:
+	Endorsed Tickets:
 </div>
 
 <div style="margin-left:50px;">
 
 	${
-		pendingCount > 0
-			? pendingEntries
-					.map(
-						(e) => `
-							<div style="margin-top:3px;">
-								• ${escapeHtml(e.remarks || "")} -
-							</div>
-						`,
-					)
-					.join("")
-			: `
-				<div style="margin-top:3px;">
-					• No tickets were endorsed.
-				</div>
-			`
+		(huddle.endorsed || [])
+			.filter((item) => item.ticketNumber.trim() || item.note.trim())
+			.map((item) => `<div style="margin-top:3px;">• ${escapeHtml(item.ticketNumber.trim())} - ${escapeHtml(item.note.trim())}</div>`)
+			.join("") || `<div style="margin-top:3px;">• No tickets were endorsed.</div>`
 	}
 
 </div>
@@ -9230,8 +9185,9 @@
 				async function showShiftReportModal() {
 					const entries = await fetchShiftReportData();
 					if (entries === null) return;
-					const plainText = generateShiftReportPlain(entries);
-					const htmlContent = generateShiftReportHTML(entries);
+					let huddleReport = { firstHour: [""], middle: [""], lastHour: [""], endorsed: [] };
+					let plainText = generateShiftReportPlain(entries, huddleReport);
+					let htmlContent = generateShiftReportHTML(entries, huddleReport);
 
 					const modal = document.createElement("div");
 					modal.style.position = "fixed";
@@ -9243,11 +9199,12 @@
 					modal.style.borderRadius = "16px";
 					modal.style.boxShadow = "0 20px 35px -10px rgba(0,0,0,0.3)";
 					modal.style.zIndex = "1000";
-					modal.style.minWidth = "600px";
+					modal.style.minWidth = "min(90vw, 600px)";
 					modal.style.maxWidth = "800px";
 					modal.style.maxHeight = "80vh";
 					modal.style.overflowY = "auto";
 					modal.style.border = "1px solid #cdddee";
+					modal.style.width = "min(90vw, 800px)";
 					modal.classList.add("shift-report-modal");
 					modal.setAttribute("role", "dialog");
 					modal.setAttribute("aria-modal", "true");
@@ -9265,7 +9222,7 @@
 					modal.appendChild(title);
 
 					const pre = document.createElement("pre");
-					pre.textContent = plainText;
+					pre.textContent = "Complete the Daily Huddle form to generate the report.";
 					pre.style.whiteSpace = "pre-wrap";
 					pre.style.fontFamily = "monospace";
 					pre.style.fontSize = "13px";
@@ -9278,6 +9235,16 @@
 					pre.style.overflowX = "auto";
 					pre.style.maxHeight = "400px";
 					modal.appendChild(pre);
+
+					const reportBackdrop = document.createElement("div");
+					reportBackdrop.style.position = "fixed";
+					reportBackdrop.style.inset = "0";
+					reportBackdrop.style.backgroundColor = "rgba(0,0,0,0.5)";
+					reportBackdrop.style.zIndex = "999";
+					reportBackdrop.addEventListener("click", () => {
+						reportBackdrop.remove();
+						modal.remove();
+					});
 
 					const buttonRow = document.createElement("div");
 					buttonRow.style.display = "flex";
@@ -9294,6 +9261,10 @@
 					copyBtn.style.backgroundColor = "#2563eb";
 					copyBtn.style.color = "white";
 					copyBtn.addEventListener("click", async () => {
+						if (!huddleReport.firstHour.some((line) => line.trim()) || !huddleReport.middle.some((line) => line.trim()) || !huddleReport.lastHour.some((line) => line.trim())) {
+							showNotification("Complete all Daily Huddle sections before copying the report.");
+							return;
+						}
 						try {
 							const clipboardItems = [
 								new ClipboardItem({
@@ -9318,29 +9289,190 @@
 					closeBtn.style.backgroundColor = "#6b7280";
 					closeBtn.style.color = "white";
 					closeBtn.addEventListener("click", () => {
-						document.body.removeChild(backdrop);
-						document.body.removeChild(modal);
+						reportBackdrop.remove();
+						modal.remove();
 					});
 
 					buttonRow.appendChild(copyBtn);
 					buttonRow.appendChild(closeBtn);
 					modal.appendChild(buttonRow);
 
-					const backdrop = document.createElement("div");
-					backdrop.style.position = "fixed";
-					backdrop.style.top = "0";
-					backdrop.style.left = "0";
-					backdrop.style.width = "100%";
-					backdrop.style.height = "100%";
-					backdrop.style.backgroundColor = "rgba(0,0,0,0.5)";
-					backdrop.style.zIndex = "999";
-					backdrop.addEventListener("click", () => {
-						document.body.removeChild(backdrop);
-						document.body.removeChild(modal);
-					});
-
-					document.body.appendChild(backdrop);
+					document.body.appendChild(reportBackdrop);
 					document.body.appendChild(modal);
+
+					const huddleBackdrop = document.createElement("div");
+					huddleBackdrop.style.cssText = "position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1150;";
+
+					const huddleModal = document.createElement("div");
+					huddleModal.style.cssText = "display:block; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:20px; padding:24px; box-shadow:0 20px 35px -10px rgba(0,0,0,0.3); width:700px; max-width:92%; max-height:85vh; overflow-y:auto; box-sizing:border-box; z-index:1200; color:var(--text-primary);";
+					huddleModal.setAttribute("role", "dialog");
+					huddleModal.setAttribute("aria-modal", "true");
+					huddleModal.setAttribute("aria-labelledby", "dailyHuddleTitle");
+
+					const huddleTitle = document.createElement("h3");
+					huddleTitle.id = "dailyHuddleTitle";
+					huddleTitle.textContent = "Daily Huddle Report";
+					huddleTitle.style.margin = "0 0 16px";
+					huddleTitle.style.fontSize = "1.25rem";
+					huddleTitle.style.fontWeight = "700";
+					huddleModal.appendChild(huddleTitle);
+
+					const instruction = document.createElement("p");
+					instruction.textContent = "Complete at least one line for each shift period. Endorsed tickets are optional.";
+					instruction.style.margin = "0 0 16px";
+					huddleModal.appendChild(instruction);
+
+					const inputStyle = (input) => {
+						input.type = "text";
+						input.style.boxSizing = "border-box";
+						input.style.width = "100%";
+						input.style.padding = "9px 10px";
+						input.style.border = "1px solid var(--border-color)";
+						input.style.borderRadius = "12px";
+						input.style.backgroundColor = "var(--bg-secondary)";
+						input.style.color = "var(--text-primary)";
+						input.style.fontFamily = "inherit";
+						input.style.fontSize = "14px";
+					};
+
+					const addLineSection = (label, key) => {
+						const section = document.createElement("section");
+						section.style.marginBottom = "16px";
+						const heading = document.createElement("h4");
+						heading.textContent = label;
+						heading.style.margin = "0 0 8px";
+						section.appendChild(heading);
+						const rows = document.createElement("div");
+						rows.style.display = "grid";
+						rows.style.gap = "8px";
+						section.appendChild(rows);
+						const addRow = () => {
+							const input = document.createElement("input");
+							inputStyle(input);
+							input.setAttribute("aria-label", `${label} entry`);
+							rows.appendChild(input);
+						};
+						addRow();
+						const addButton = document.createElement("button");
+						addButton.type = "button";
+						addButton.textContent = "+ Add line";
+						addButton.className = "login-action-btn";
+						addButton.style.marginTop = "8px";
+						addButton.style.background = "var(--bg-tertiary)";
+						addButton.style.color = "var(--text-secondary)";
+						addButton.style.border = "1px solid var(--border-color)";
+						addButton.addEventListener("click", addRow);
+						section.appendChild(addButton);
+						huddleModal.appendChild(section);
+						return { key, rows };
+					};
+
+					const huddleSections = [addLineSection("First Hour of Shift", "firstHour"), addLineSection("Middle of Shift", "middle"), addLineSection("Last Hour of Shift", "lastHour")];
+
+					const endorsedSection = document.createElement("section");
+					endorsedSection.style.marginBottom = "16px";
+					const endorsedTitle = document.createElement("h4");
+					endorsedTitle.textContent = "Endorsed Tickets:";
+					endorsedTitle.style.margin = "0 0 8px";
+					endorsedSection.appendChild(endorsedTitle);
+					const endorsedRows = document.createElement("div");
+					endorsedRows.style.display = "grid";
+					endorsedRows.style.gap = "8px";
+					endorsedSection.appendChild(endorsedRows);
+					const addEndorsedRow = () => {
+						const row = document.createElement("div");
+						row.style.display = "grid";
+						row.style.gridTemplateColumns = "minmax(120px, 1fr) minmax(180px, 2fr)";
+						row.style.gap = "8px";
+						const ticketInput = document.createElement("input");
+						inputStyle(ticketInput);
+						ticketInput.placeholder = "Ticket Number";
+						ticketInput.setAttribute("aria-label", "Endorsed ticket number");
+						const noteInput = document.createElement("input");
+						inputStyle(noteInput);
+						noteInput.placeholder = "Note";
+						noteInput.setAttribute("aria-label", "Endorsed ticket note");
+						row.append(ticketInput, noteInput);
+						endorsedRows.appendChild(row);
+					};
+					addEndorsedRow();
+					const addEndorsedButton = document.createElement("button");
+					addEndorsedButton.type = "button";
+					addEndorsedButton.textContent = "+ Add endorsed ticket";
+					addEndorsedButton.className = "login-action-btn";
+					addEndorsedButton.style.marginTop = "8px";
+					addEndorsedButton.style.background = "var(--bg-tertiary)";
+					addEndorsedButton.style.color = "var(--text-secondary)";
+					addEndorsedButton.style.border = "1px solid var(--border-color)";
+					addEndorsedButton.addEventListener("click", addEndorsedRow);
+					endorsedSection.appendChild(addEndorsedButton);
+					huddleModal.appendChild(endorsedSection);
+
+					const validationMessage = document.createElement("p");
+					validationMessage.setAttribute("role", "alert");
+					validationMessage.style.color = "#dc2626";
+					validationMessage.style.margin = "0";
+					validationMessage.style.display = "none";
+					huddleModal.appendChild(validationMessage);
+
+					const huddleButtonRow = document.createElement("div");
+					huddleButtonRow.style.display = "flex";
+					huddleButtonRow.style.justifyContent = "flex-end";
+					huddleButtonRow.style.gap = "8px";
+					huddleButtonRow.style.marginTop = "16px";
+					const closeHuddleModal = () => {
+						huddleBackdrop.remove();
+						huddleModal.remove();
+						// Keep the End-of-Shift report open and available underneath.
+						modal.focus?.();
+					};
+
+					const cancelHuddleButton = document.createElement("button");
+					cancelHuddleButton.type = "button";
+					cancelHuddleButton.className = "login-action-btn";
+					cancelHuddleButton.style.background = "#6b7280";
+					cancelHuddleButton.textContent = "Cancel";
+					cancelHuddleButton.addEventListener("click", () => {
+						closeHuddleModal();
+						reportBackdrop.remove();
+						modal.remove();
+					});
+					const submitHuddleButton = document.createElement("button");
+					submitHuddleButton.type = "button";
+					submitHuddleButton.textContent = "Submit";
+					submitHuddleButton.style.backgroundColor = "#2563eb";
+					submitHuddleButton.style.color = "white";
+					submitHuddleButton.addEventListener("click", () => {
+						const values = Object.fromEntries(
+							huddleSections.map(({ key, rows }) => [
+								key,
+								Array.from(rows.querySelectorAll("input"))
+									.map((input) => input.value.trim())
+									.filter(Boolean),
+							]),
+						);
+						const endorsed = Array.from(endorsedRows.children).map((row) => {
+							const [ticketInput, noteInput] = row.querySelectorAll("input");
+							return { ticketNumber: ticketInput.value.trim(), note: noteInput.value.trim() };
+						});
+						const incompleteEndorsement = endorsed.some((item) => Boolean(item.ticketNumber) !== Boolean(item.note));
+						const incompleteSection = huddleSections.find(({ key }) => !values[key].length);
+						if (incompleteSection || incompleteEndorsement) {
+							validationMessage.textContent = incompleteSection ? `Enter at least one line for ${incompleteSection.key === "firstHour" ? "First Hour of Shift" : incompleteSection.key === "lastHour" ? "Last Hour of Shift" : "Middle of Shift"}.` : "Enter both a ticket number and note, or leave both blank, for each endorsed ticket.";
+							validationMessage.style.display = "block";
+							return;
+						}
+						huddleReport = { ...values, endorsed: endorsed.filter((item) => item.ticketNumber && item.note) };
+						plainText = generateShiftReportPlain(entries, huddleReport);
+						htmlContent = generateShiftReportHTML(entries, huddleReport);
+						pre.textContent = plainText;
+						closeHuddleModal();
+					});
+					submitHuddleButton.className = "login-action-btn";
+					huddleButtonRow.append(cancelHuddleButton, submitHuddleButton);
+					huddleModal.appendChild(huddleButtonRow);
+
+					document.body.append(huddleBackdrop, huddleModal);
 				}
 
 				function updateSelectAllCheckboxState() {
