@@ -9185,7 +9185,34 @@
 				async function showShiftReportModal() {
 					const entries = await fetchShiftReportData();
 					if (entries === null) return;
-					let huddleReport = { firstHour: [""], middle: [""], lastHour: [""], endorsed: [] };
+					const huddleUser = getLoggedInUser() || {};
+					const huddleUserKey = String(huddleUser.id || huddleUser.email || huddleUser.support || "default")
+						.trim()
+						.toLowerCase()
+						.replace(/[^a-z0-9_-]/g, "_");
+					const huddleStorageKey = `dailyHuddleDraft:${huddleUserKey}`;
+					const defaultHuddleReport = { firstHour: [""], middle: [""], lastHour: [""], endorsed: [] };
+					let huddleReport = defaultHuddleReport;
+					try {
+						const savedHuddle = JSON.parse(localStorage.getItem(huddleStorageKey) || "null");
+						if (savedHuddle && typeof savedHuddle === "object") {
+							huddleReport = {
+								firstHour: Array.isArray(savedHuddle.firstHour) && savedHuddle.firstHour.length ? savedHuddle.firstHour : [""],
+								middle: Array.isArray(savedHuddle.middle) && savedHuddle.middle.length ? savedHuddle.middle : [""],
+								lastHour: Array.isArray(savedHuddle.lastHour) && savedHuddle.lastHour.length ? savedHuddle.lastHour : [""],
+								endorsed: Array.isArray(savedHuddle.endorsed) ? savedHuddle.endorsed : [],
+							};
+						}
+					} catch (error) {
+						console.warn("Unable to load saved Daily Huddle draft:", error);
+					}
+					const saveHuddleDraft = () => {
+						try {
+							localStorage.setItem(huddleStorageKey, JSON.stringify(huddleReport));
+						} catch (error) {
+							console.warn("Unable to save Daily Huddle draft:", error);
+						}
+					};
 					let plainText = generateShiftReportPlain(entries, huddleReport);
 					let htmlContent = generateShiftReportHTML(entries, huddleReport);
 
@@ -9346,13 +9373,14 @@
 						rows.style.display = "grid";
 						rows.style.gap = "8px";
 						section.appendChild(rows);
-						const addRow = () => {
+						const addRow = (value = "") => {
 							const input = document.createElement("input");
 							inputStyle(input);
 							input.setAttribute("aria-label", `${label} entry`);
+							input.value = value;
 							rows.appendChild(input);
+							saveHuddleDraft();
 						};
-						addRow();
 						const addButton = document.createElement("button");
 						addButton.type = "button";
 						addButton.textContent = "+ Add line";
@@ -9361,9 +9389,10 @@
 						addButton.style.background = "var(--bg-tertiary)";
 						addButton.style.color = "var(--text-secondary)";
 						addButton.style.border = "1px solid var(--border-color)";
-						addButton.addEventListener("click", addRow);
+						addButton.addEventListener("click", () => addRow());
 						section.appendChild(addButton);
 						huddleModal.appendChild(section);
+						(huddleReport[key] || [""]).forEach((value) => addRow(value));
 						return { key, rows };
 					};
 
@@ -9379,7 +9408,7 @@
 					endorsedRows.style.display = "grid";
 					endorsedRows.style.gap = "8px";
 					endorsedSection.appendChild(endorsedRows);
-					const addEndorsedRow = () => {
+					const addEndorsedRow = (item = {}) => {
 						const row = document.createElement("div");
 						row.style.display = "grid";
 						row.style.gridTemplateColumns = "minmax(120px, 1fr) minmax(180px, 2fr)";
@@ -9388,14 +9417,17 @@
 						inputStyle(ticketInput);
 						ticketInput.placeholder = "Ticket Number";
 						ticketInput.setAttribute("aria-label", "Endorsed ticket number");
+						ticketInput.value = item.ticketNumber || "";
 						const noteInput = document.createElement("input");
 						inputStyle(noteInput);
 						noteInput.placeholder = "Note";
 						noteInput.setAttribute("aria-label", "Endorsed ticket note");
+						noteInput.value = item.note || "";
 						row.append(ticketInput, noteInput);
 						endorsedRows.appendChild(row);
+						saveHuddleDraft();
 					};
-					addEndorsedRow();
+					(huddleReport.endorsed.length ? huddleReport.endorsed : [{}]).forEach((item) => addEndorsedRow(item));
 					const addEndorsedButton = document.createElement("button");
 					addEndorsedButton.type = "button";
 					addEndorsedButton.textContent = "+ Add endorsed ticket";
@@ -9404,9 +9436,20 @@
 					addEndorsedButton.style.background = "var(--bg-tertiary)";
 					addEndorsedButton.style.color = "var(--text-secondary)";
 					addEndorsedButton.style.border = "1px solid var(--border-color)";
-					addEndorsedButton.addEventListener("click", addEndorsedRow);
+					addEndorsedButton.addEventListener("click", () => addEndorsedRow());
 					endorsedSection.appendChild(addEndorsedButton);
 					huddleModal.appendChild(endorsedSection);
+
+					const captureHuddleInputs = () => {
+						huddleReport = Object.fromEntries(huddleSections.map(({ key, rows }) => [key, Array.from(rows.querySelectorAll("input")).map((input) => input.value)]));
+						huddleReport.endorsed = Array.from(endorsedRows.children).map((row) => {
+							const [ticketInput, noteInput] = row.querySelectorAll("input");
+							return { ticketNumber: ticketInput.value, note: noteInput.value };
+						});
+						saveHuddleDraft();
+					};
+					huddleModal.addEventListener("input", captureHuddleInputs);
+					captureHuddleInputs();
 
 					const validationMessage = document.createElement("p");
 					validationMessage.setAttribute("role", "alert");
@@ -9463,6 +9506,7 @@
 							return;
 						}
 						huddleReport = { ...values, endorsed: endorsed.filter((item) => item.ticketNumber && item.note) };
+						saveHuddleDraft();
 						plainText = generateShiftReportPlain(entries, huddleReport);
 						htmlContent = generateShiftReportHTML(entries, huddleReport);
 						pre.textContent = plainText;
@@ -11695,7 +11739,9 @@
 					const marker = /<span\b[^>]*data-announcement-expires=["'](\d+)["'][^>]*>\s*<\/span>\s*$/i;
 					const match = String(rawDetails || "").match(marker);
 					return {
-						details: String(rawDetails || "").replace(marker, "").trim(),
+						details: String(rawDetails || "")
+							.replace(marker, "")
+							.trim(),
 						expiresAt: match ? Number(match[1]) : null,
 					};
 				}
@@ -11711,10 +11757,13 @@
 
 					const earliestExpiry = Math.min(...expirations);
 					const delay = earliestExpiry <= Date.now() ? 5 * 60 * 1000 : earliestExpiry - Date.now() + 50;
-					announcementExpiryTimer = setTimeout(() => {
-						announcementExpiryTimer = null;
-						loadAnnouncements();
-					}, Math.min(delay, 2147483647));
+					announcementExpiryTimer = setTimeout(
+						() => {
+							announcementExpiryTimer = null;
+							loadAnnouncements();
+						},
+						Math.min(delay, 2147483647),
+					);
 				}
 
 				async function ensureAnnouncementUsersLoaded(force = false) {
