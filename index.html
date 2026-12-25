@@ -9678,8 +9678,18 @@
 						}
 
 						try {
-							await loadCredentials();
-							const user = credentials.find((c) => c.email.toLowerCase() === email.toLowerCase() && c.password === pwd);
+							const data = await fetchFromProxyPOST({
+								action: "login",
+								email: email,
+								password: pwd,
+							});
+
+							if (!data.success || !data.user) {
+								showLoginError(data.error || "Invalid email or password.");
+								return;
+							}
+
+							const user = data.user;
 							if (!user) {
 								showLoginError("Invalid email or password.");
 								return;
@@ -13151,27 +13161,17 @@
 
 					try {
 						const data = await fetchFromProxy({
-							action: "getSheetData",
-							sheetName: CONFIG.CRED_SHEET_NAME,
+							action: "getsupportnames",
 						});
 
-						if (!data.values || data.values.length < 2) {
-							scheduleAllowedNames = new Set();
-							return;
-						}
-
-						const set = new Set();
-						for (let i = 1; i < data.values.length; i++) {
-							const row = data.values[i];
-							const name = normalizeSupportName(row[0]);
-							const email = String(row[1] || "").trim();
-							if (name && email) set.add(name);
-						}
+						const set = new Set((data.values || []).map((name) => normalizeSupportName(name)).filter(Boolean));
 
 						scheduleAllowedNames = set;
-						console.info(`[Schedule] Loaded ${set.size} allowed names from CREDENTIALS.`);
+
+						console.info(`[Schedule] Loaded ${set.size} allowed support names.`);
 					} catch (err) {
-						console.warn("[Schedule] Failed to load CREDENTIALS for name filter:", err);
+						console.error("[Schedule] Failed to load support names:", err);
+
 						scheduleAllowedNames = new Set();
 					}
 				}
