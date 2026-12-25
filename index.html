@@ -966,6 +966,15 @@
 				text-transform: none !important;
 			}
 
+			/* Keep password fields case-sensitive */
+#oldPassword,
+#newPassword,
+#confirmPassword {
+    text-transform: none !important;
+    -webkit-text-transform: none !important;
+    letter-spacing: normal !important;
+}
+
 			/* ============================================================
        Shared rich-content list rendering
        ============================================================ */
@@ -5327,15 +5336,15 @@
 		<div id="changePwdModal" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--bg-secondary); border-radius: 20px; padding: 24px; box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.3); width: 350px; z-index: 1200; border: 1px solid var(--border-color)">
 			<h3 style="margin-bottom: 16px">Change Password</h3>
 			<div style="margin-bottom: 12px">
-				<input type="password" id="oldPassword" placeholder="Old Password" style="width: 100%" />
+				<input type="password" id="oldPassword" class="no-uppercase" placeholder="Old Password" style="width: 100%" />
 				<button class="togglePwd" data-target="oldPassword" style="position: relative; float: right; margin-top: -34px; margin-right: 8px; background: none; border: none">🙉</button>
 			</div>
 			<div style="margin-bottom: 12px">
-				<input type="password" id="newPassword" placeholder="New Password" style="width: 100%" />
+				<input type="password" id="newPassword" class="no-uppercase" placeholder="New Password" style="width: 100%" />
 				<button class="togglePwd" data-target="newPassword" style="position: relative; float: right; margin-top: -34px; margin-right: 8px; background: none; border: none">🙉</button>
 			</div>
 			<div style="margin-bottom: 12px">
-				<input type="password" id="confirmPassword" placeholder="Confirm New Password" style="width: 100%" />
+				<input type="password" id="confirmPassword" class="no-uppercase" placeholder="Confirm New Password" style="width: 100%" />
 				<button class="togglePwd" data-target="confirmPassword" style="position: relative; float: right; margin-top: -34px; margin-right: 8px; background: none; border: none">🙉</button>
 			</div>
 			<div id="pwdError" style="color: #ef4444; margin-bottom: 12px; font-size: 0.8rem"></div>
@@ -5456,6 +5465,7 @@
 				};
 
 				const PROXY_URL = "https://script.google.com/macros/s/AKfycbxPcizPPjndZAHgWypPmstNtij9MUCS4gSKonFkxTE-C3hfrNvSlwdH2bTHm94RYhWUuw/exec";
+				const PASSWORD_UPDATE_URL = "https://script.google.com/macros/s/AKfycbz_NOXzj_IQChM9QV90sgtyiL43YY9rwSwkQ3g21THcbsrqc5tfYBnCAWI0CCDL0-lb/exec";
 
 				async function fetchFromProxy(params) {
 					const query = new URLSearchParams(params).toString();
@@ -9715,33 +9725,41 @@
 				}
 
 				async function updatePasswordInSheet(email, oldPassword, newPassword) {
-					try {
-						// PROXY_URL and PASSWORD_UPDATE_SCRIPT_URL are the same endpoint.
-						// Using fetchFromProxy gives us real CORS + JSON error detection
-						// (unlike mode: "no-cors", which returned an opaque response).
-						const data = await fetchFromProxy({
-							email,
-							oldPassword,
-							newPassword,
-						});
 
-						// Tolerate common Apps Script success/failure shapes:
-						//   { success: false, message } → failure
-						//   { success: true } / { updated: 1 } / {} → success
-						if (data && data.success === false) {
-							showNotification(data.message || data.error || "Password update failed — old password may be incorrect.");
-							return false;
-						}
+    try {
 
-						showNotification("Password updated successfully. Please log in again.");
-						return true;
-					} catch (err) {
-						// fetchFromProxy throws on: non-2xx HTTP, non-JSON body, or { error: "..." }
-						const msg = err && err.message ? err.message : "Unknown error";
-						showNotification(`Password update failed: ${msg}`);
-						return false;
-					}
-				}
+        const data = await fetchFromProxyPOST({
+            action: "changePassword",
+            email: email,
+            oldPassword: oldPassword,
+            newPassword: newPassword
+        });
+
+        console.log("Password Update Response:", data);
+
+        if (!data.success) {
+            showNotification(
+                data.message || "Password update failed."
+            );
+
+            return false;
+        }
+
+        showNotification("Password updated successfully. Please log in again.");
+
+        return true;
+
+    } catch (err) {
+
+        console.error("Password Update Error:", err);
+
+        showNotification(
+            "Password update failed: " + err.message
+        );
+
+        return false;
+    }
+}
 
 				let allTemplates = [];
 
@@ -14545,10 +14563,10 @@
 							errorDiv.textContent = "New passwords do not match.";
 							return;
 						}
-						if (newPwd.length < 4) {
-							errorDiv.textContent = "Password must be at least 4 characters.";
-							return;
-						}
+						if (newPwd.length < 8) {
+    errorDiv.textContent = "Password must be at least 8 characters.";
+    return;
+}
 
 						const email = currentUser.email;
 						const success = await updatePasswordInSheet(email, oldPwd, newPwd);
