@@ -13556,6 +13556,15 @@
 										map[dateKey] = [];
 									}
 
+									// Prevent duplicate employee entries for the same date.
+									const normalizedName = name.trim().toUpperCase();
+
+									const alreadyExists = map[dateKey].some((entry) => entry.name.trim().toUpperCase() === normalizedName);
+
+									if (alreadyExists) {
+										return;
+									}
+
 									map[dateKey].push({
 										name,
 										shift: shiftRaw,
