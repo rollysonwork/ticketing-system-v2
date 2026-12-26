@@ -13568,14 +13568,6 @@
 
 					scheduleParsed = map;
 
-					console.log(
-						"ROLly SCHEDULE DEBUG",
-						Object.entries(map).map(([date, entries]) => ({
-							date,
-							shifts: entries.filter((e) => e.name === "ROLLY"),
-						})),
-					);
-
 					return scheduleParsed;
 				}
 
