@@ -967,13 +967,13 @@
 			}
 
 			/* Keep password fields case-sensitive */
-#oldPassword,
-#newPassword,
-#confirmPassword {
-    text-transform: none !important;
-    -webkit-text-transform: none !important;
-    letter-spacing: normal !important;
-}
+			#oldPassword,
+			#newPassword,
+			#confirmPassword {
+				text-transform: none !important;
+				-webkit-text-transform: none !important;
+				letter-spacing: normal !important;
+			}
 
 			/* ============================================================
        Shared rich-content list rendering
@@ -9725,41 +9725,33 @@
 				}
 
 				async function updatePasswordInSheet(email, oldPassword, newPassword) {
+					try {
+						const data = await fetchFromProxyPOST({
+							action: "changePassword",
+							email: email,
+							oldPassword: oldPassword,
+							newPassword: newPassword,
+						});
 
-    try {
+						console.log("Password Update Response:", data);
 
-        const data = await fetchFromProxyPOST({
-            action: "changePassword",
-            email: email,
-            oldPassword: oldPassword,
-            newPassword: newPassword
-        });
+						if (!data.success) {
+							showNotification(data.message || "Password update failed.");
 
-        console.log("Password Update Response:", data);
+							return false;
+						}
 
-        if (!data.success) {
-            showNotification(
-                data.message || "Password update failed."
-            );
+						showNotification("Password updated successfully. Please log in again.");
 
-            return false;
-        }
+						return true;
+					} catch (err) {
+						console.error("Password Update Error:", err);
 
-        showNotification("Password updated successfully. Please log in again.");
+						showNotification("Password update failed: " + err.message);
 
-        return true;
-
-    } catch (err) {
-
-        console.error("Password Update Error:", err);
-
-        showNotification(
-            "Password update failed: " + err.message
-        );
-
-        return false;
-    }
-}
+						return false;
+					}
+				}
 
 				let allTemplates = [];
 
@@ -13153,16 +13145,27 @@
 				/* ==================== SCHEDULE TAB (12 month sheets) ==================== */
 				const SCHEDULE_MONTH_SHEETS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-				// 0-indexed name columns: A=0, Q=16, AG=32, AW=48
-				const SCHEDULE_NAME_COLS = [0, 16, 32, 48, 64];
+				// Six repeating schedule blocks, each 18 columns wide.
+				// Agent Name columns: C, U, AM, BE, BW, CO
+				const SCHEDULE_NAME_COLS = [2, 20, 38, 56, 74, 92];
 
-				// Each block covers 7 days (Sun–Sat), 2 cols per day (IN/OUT, BREAK)
+				// Seven daily IN/OUT columns within each block.
+				// D, F, H, J, L, N, P
+				const SCHEDULE_IN_OUT_OFFSETS = [3, 5, 7, 9, 11, 13, 15];
+
 				const SCHEDULE_DAYS_PER_BLOCK = 7;
 
-				const SCHEDULE_DATA_START_ROW = 2; // row 3 (0-indexed) = first employee
+				// Row 3 contains dates; rows 1–2 are disregarded.
+				// Employee data begins on row 6.
+				const SCHEDULE_DATE_ROW = 2;
+				const SCHEDULE_DATA_START_ROW = 5;
+
+				const SCHEDULE_BLOCK_WIDTH = 18;
+				const SCHEDULE_MAX_BLOCKS = 6;
+
 				const SCHEDULE_SKIP_VALUES = new Set(["DAY-OFF", "HOLIDAY", "LEAVE", "WEEK OFF", "REST DAY", "NEW YEAR", "CHRISTMAS", "YEP"]);
 
-				let scheduleDataByMonth = {}; // { "Jan": [...rows], ... }
+				let scheduleDataByMonth = {};
 				let scheduleDataLoaded = false;
 				let scheduleView = null;
 				let scheduleParsed = null;
@@ -13301,29 +13304,68 @@
 
 				function parseScheduleDateValue(value) {
 					if (value == null || value === "") return null;
-					if (value instanceof Date) return toDateKeyLocal(value);
+
+					// Handle JavaScript Date objects.
+					if (value instanceof Date) {
+						if (isNaN(value.getTime())) return null;
+
+						const date = new Date(value.getTime() + 8 * 60 * 60 * 1000);
+
+						return date.toISOString().slice(0, 10);
+					}
+
 					const str = String(value).trim();
 					if (!str) return null;
 
+					// Handle ISO timestamps BEFORE date-only formats.
+					// Example: 2026-11-29T16:00:00.000Z
+					if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+						const timestamp = new Date(str);
+
+						if (isNaN(timestamp.getTime())) return null;
+
+						const date = new Date(timestamp.getTime() + 8 * 60 * 60 * 1000);
+
+						return date.toISOString().slice(0, 10);
+					}
+
+					// YYYY-MM-DD or YYYY/MM/DD
 					let m = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-					if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
 
+					if (m) {
+						return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+					}
+
+					// MM/DD/YYYY or MM-DD-YYYY
 					m = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
-					if (m) return `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
 
-					// Excel serial date fallback
+					if (m) {
+						return `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+					}
+
+					// Google Sheets / Excel serial date
 					if (/^\d+(\.\d+)?$/.test(str)) {
-						const n = parseFloat(str);
+						const n = Number(str);
+
 						if (n > 40000 && n < 60000) {
-							const epoch = new Date(1899, 11, 30);
-							const d = new Date(epoch.getTime() + n * 86400000);
-							return toDateKeyLocal(d);
+							const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000);
+
+							return date.toISOString().slice(0, 10);
 						}
 					}
 
-					const d = new Date(str);
-					if (!isNaN(d.getTime())) return toDateKeyLocal(d);
 					return null;
+				}
+
+				function addScheduleDays(dateKey, days = 1) {
+					if (!dateKey) return null;
+
+					const [year, month, day] = dateKey.split("-").map(Number);
+					const date = new Date(year, month - 1, day);
+
+					date.setDate(date.getDate() + days);
+
+					return toDateKeyLocal(date);
 				}
 
 				function normalizeShiftTime(shift) {
@@ -13436,53 +13478,104 @@
 					if (scheduleParsed) return scheduleParsed;
 
 					const map = {};
-					// Note: we intentionally keep ALL names from the schedule sheets here.
-					// The RetailzPOS-only restriction is applied later in renderScheduleCalendar()
-					// so that the Search bar can still find people from other departments.
 
 					Object.keys(scheduleDataByMonth).forEach((monthName) => {
 						const rows = scheduleDataByMonth[monthName] || [];
-						if (rows.length < SCHEDULE_DATA_START_ROW + 1) return;
 
-						const dateRow = rows[0] || [];
+						if (rows.length <= SCHEDULE_DATA_START_ROW) return;
 
-						SCHEDULE_NAME_COLS.forEach((nameCol) => {
+						// Row 3 contains the dates.
+						const dateRow = rows[SCHEDULE_DATE_ROW] || [];
+
+						console.table(
+							SCHEDULE_IN_OUT_OFFSETS.map((offset, i) => {
+								const col = offset; // Correct: first block starts at column A
+
+								return {
+									weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][i],
+									columnNumber: col + 1,
+									columnLetter: String.fromCharCode(65 + col),
+									rawDate: dateRow[col],
+									adjacentDate: dateRow[col + 1],
+									parsedDate: parseScheduleDateValue(dateRow[col]),
+									parsedAdjacent: parseScheduleDateValue(dateRow[col + 1]),
+								};
+							}),
+						);
+
+						// Process a maximum of six repeating blocks.
+						for (let block = 0; block < SCHEDULE_MAX_BLOCKS; block++) {
+							const blockStart = block * SCHEDULE_BLOCK_WIDTH;
+							const nameCol = blockStart + 2;
+
 							const dateKeys = [];
-							for (let d = 0; d < SCHEDULE_DAYS_PER_BLOCK; d++) {
-								const inOutCol = nameCol + 1 + d * 2;
-								let dateKey = parseScheduleDateValue(dateRow[inOutCol]);
-								if (!dateKey) dateKey = parseScheduleDateValue(dateRow[inOutCol + 1]);
-								dateKeys.push(dateKey);
-							}
 
+							// Read the seven daily dates.
+							SCHEDULE_IN_OUT_OFFSETS.forEach((offset) => {
+								const inOutCol = blockStart + offset;
+
+								let dateKey = parseScheduleDateValue(dateRow[inOutCol]);
+
+								// If the date is stored in the adjacent cell, use that.
+								if (!dateKey) {
+									dateKey = parseScheduleDateValue(dateRow[inOutCol + 1]);
+								}
+
+								dateKeys.push(dateKey);
+							});
+
+							// Employee information starts on row 6.
 							for (let r = SCHEDULE_DATA_START_ROW; r < rows.length; r++) {
 								const row = rows[r];
+
 								if (!row) continue;
 
 								const name = normalizeSupportName(row[nameCol]);
+
+								// Ignore empty employee slots.
 								if (!name) continue;
 
-								for (let d = 0; d < SCHEDULE_DAYS_PER_BLOCK; d++) {
-									const dateKey = dateKeys[d];
-									if (!dateKey) continue;
+								// Read the seven daily IN/OUT values.
+								SCHEDULE_IN_OUT_OFFSETS.forEach((offset, dayIndex) => {
+									const dateKey = dateKeys[dayIndex];
 
-									const inOutCol = nameCol + 1 + d * 2;
-									const breakCol = inOutCol + 1;
+									if (!dateKey) return;
 
+									const inOutCol = blockStart + offset;
 									const shiftRaw = String(row[inOutCol] || "").trim();
-									const breakRaw = String(row[breakCol] || "").trim();
 
-									if (!shiftRaw) continue;
-									if (SCHEDULE_SKIP_VALUES.has(shiftRaw.toUpperCase())) continue;
+									// Ignore empty shifts.
+									if (!shiftRaw) return;
 
-									if (!map[dateKey]) map[dateKey] = [];
-									map[dateKey].push({ name, shift: shiftRaw, break: breakRaw });
-								}
+									// Ignore holidays, rest days, and other excluded values.
+									if (SCHEDULE_SKIP_VALUES.has(shiftRaw.toUpperCase())) {
+										return;
+									}
+
+									if (!map[dateKey]) {
+										map[dateKey] = [];
+									}
+
+									map[dateKey].push({
+										name,
+										shift: shiftRaw,
+										break: "",
+									});
+								});
 							}
-						});
+						}
 					});
 
 					scheduleParsed = map;
+
+					console.log(
+						"ROLly SCHEDULE DEBUG",
+						Object.entries(map).map(([date, entries]) => ({
+							date,
+							shifts: entries.filter((e) => e.name === "ROLLY"),
+						})),
+					);
+
 					return scheduleParsed;
 				}
 
@@ -14564,9 +14657,9 @@
 							return;
 						}
 						if (newPwd.length < 8) {
-    errorDiv.textContent = "Password must be at least 8 characters.";
-    return;
-}
+							errorDiv.textContent = "Password must be at least 8 characters.";
+							return;
+						}
 
 						const email = currentUser.email;
 						const success = await updatePasswordInSheet(email, oldPwd, newPwd);
